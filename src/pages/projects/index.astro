@@ -4,6 +4,23 @@ import SectionCard from "../../components/SectionCard.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 
 const work = (await getCollection("work")).sort((a, b) => a.data.order - b.data.order);
+const [flagship, ...rest] = work;
+const lastEntry = rest.length % 2 === 1 ? rest.pop() : undefined;
+
+const mediaPropsFor = (slug: string) => {
+  switch (slug) {
+    case "avenue-intelligence":
+      return { imageFit: "cover" as const, imagePosition: "top center", imageSurface: "default" as const };
+    case "mac-controller":
+      return { imageFit: "contain" as const, imagePosition: "center", imageSurface: "light" as const };
+    case "prismatic":
+      return { imageFit: "cover" as const, imagePosition: "center 18%", imageSurface: "default" as const };
+    case "analytical-chemistry-lab":
+      return { imageFit: "cover" as const, imagePosition: "center 40%", imageSurface: "default" as const };
+    default:
+      return { imageFit: "cover" as const, imagePosition: "center", imageSurface: "default" as const };
+  }
+};
 ---
 
 <BaseLayout title="Projects | smallSolutions">
@@ -11,21 +28,52 @@ const work = (await getCollection("work")).sort((a, b) => a.data.order - b.data.
     <div class="section-heading">
       <h1>Projects</h1>
       <p class="section-copy">
-        Things I’ve built, with notes and photographs from the work.
+        A mix of things I’ve built over the last decade—custom circuit boards,
+        plant chambers, an analytical lab, and the sensing platform I run now.
       </p>
     </div>
-    <div class="project-list">
-      {work.map((entry) => (
+    <div class="project-showcase">
+      {flagship && (
         <SectionCard
-          href={`/projects/${entry.slug}/`}
-          title={entry.data.title}
-          summary={entry.data.summary}
-          meta={entry.data.period}
-          tags={entry.data.tags}
-          image={entry.data.cover}
-          imageAlt={entry.data.coverAlt}
+          href={`/projects/${flagship.slug}/`}
+          variant="featured"
+          title={flagship.data.title}
+          summary={flagship.data.summary}
+          meta={flagship.data.period}
+          tags={flagship.data.tags}
+          image={flagship.data.cover}
+          imageAlt={flagship.data.coverAlt}
+          {...mediaPropsFor(flagship.slug)}
         />
-      ))}
+      )}
+      <div class="project-grid">
+        {rest.map((entry) => (
+          <SectionCard
+            href={`/projects/${entry.slug}/`}
+            variant="grid"
+            title={entry.data.title}
+            summary={entry.data.summary}
+            meta={entry.data.period}
+            tags={entry.data.tags}
+            image={entry.data.cover}
+            imageAlt={entry.data.coverAlt}
+            {...mediaPropsFor(entry.slug)}
+          />
+        ))}
+      </div>
+      {lastEntry && (
+        <SectionCard
+          href={`/projects/${lastEntry.slug}/`}
+          variant="wide"
+          title={lastEntry.data.title}
+          summary={lastEntry.data.summary}
+          meta={lastEntry.data.period}
+          tags={lastEntry.data.tags}
+          image={lastEntry.data.cover}
+          imageAlt={lastEntry.data.coverAlt}
+          {...mediaPropsFor(lastEntry.slug)}
+        />
+      )}
     </div>
   </section>
 </BaseLayout>

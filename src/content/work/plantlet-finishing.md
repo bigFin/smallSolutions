@@ -1,6 +1,6 @@
 ---
 title: "Plantlet Finishing Chambers"
-summary: "Controlled environments that help tissue-cultured plants make the transition from lab to greenhouse."
+summary: "Modular controlled-environment chambers that help delicate tissue-cultured plantlets survive the jump from sterile jars to a real greenhouse."
 period: "2021-2022"
 order: 3
 featured: true
@@ -15,24 +15,24 @@ coverCaption: "The chamber build: plantlets, ventilation, tubing, and control ha
 gallery:
   - src: "../../assets/projects/plantlet-room.webp"
     alt: "A room with rows of clear plant chambers on benches beneath strip lighting"
-    caption: "The wider setup, with chambers arranged on benches under lights."
+    caption: "The wider setup, with chambers arranged on benches under strip lights."
   - src: "../../assets/projects/plantlet-roots.webp"
     alt: "Side view through a clear chamber showing plantlets held in propagation plugs"
-    caption: "Plantlets in propagation plugs inside the chamber."
+    caption: "Plantlets rooting into propagation plugs inside a chamber."
 links: []
 ---
 
-## From tissue culture to greenhouse
+## Leaving the sterile jar
 
-Plants grown in tissue culture have to adjust to life outside a sterile container. These chambers control that transition, helping plantlets move towards growth supported by photosynthesis.
+Plants raised in tissue culture have an easy life at first: sterile vessels, sugar in the media, and near-100% humidity. Moving them out into a real greenhouse where they have to regulate water loss and photosynthesize on their own is where a lot of good batches stumble.
 
-The work brings plant science and embedded controls together. Humidity, irrigation, and ventilation need to be controllable, but the conditions also need to be recorded so a successful process can be repeated.
+I built these chambers to smooth out that handoff. Humidity, irrigation, and airflow all needed tight control, and just as importantly, every run needed proper logging so when a batch came out strong we actually knew why and could repeat it.
 
-## Inside the chambers
+## What’s inside
 
-- Custom circuit boards designed in KiCad, with ESP8266 controllers and C++ firmware.
-- Controls for humidity, irrigation, and ventilation.
-- Temperature, humidity, and CO₂ monitoring.
-- InfluxDB and Grafana, running in Docker on Linux, for recording and reviewing conditions.
+- Custom KiCad circuit boards running ESP8266 controllers and C++ firmware.
+- Automated controls for humidity, irrigation, and ventilation.
+- Continuous temperature, humidity, and CO₂ monitoring.
+- InfluxDB and Grafana running in Docker on Linux to record and inspect every batch.
 
-The modular design supports both individual research chambers and larger production setups. The aim is to make acclimatization a repeatable part of production, rather than a separate experiment each time.
+The setup started on a single rack and grew into a modular design that worked for both small R&D trials and multi-bench production rooms, including coordinating domestic and offshore manufacturing so the units could be deployed beyond one-off prototypes.

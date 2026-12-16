@@ -11,13 +11,15 @@ const writing = (await getCollection("writing")).sort((a, b) => a.data.order - b
     <div class="section-heading">
       <h1>Writing</h1>
       <p class="section-copy">
-        Writing from Nepal in 2015, and a few shorter notes from the old site.
+        Field notes from Nepal in 2015, plus a couple of short notes carried
+        over from my old site.
       </p>
     </div>
-    <div class="project-list">
+    <div class="writing-grid">
       {writing.map((entry) => (
         <SectionCard
           href={`/writing/${entry.slug}/`}
+          variant="writing"
           title={entry.data.title}
           summary={entry.data.summary}
           meta={entry.data.date}

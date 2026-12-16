@@ -1,43 +1,59 @@
 ---
 import { SITE_CONFIG } from "../lib/config";
+
+const modeLabel = (mode: string) => {
+  if (mode === "stochastic") return "Particles";
+  if (mode === "contours") return "Contours";
+  return mode.charAt(0).toUpperCase() + mode.slice(1);
+};
 ---
 
 <details id="background" class="shader-controls" data-default-mode={SITE_CONFIG.defaultShaderMode}>
-  <summary>Background & sound</summary>
+  <summary class="shader-controls__summary">
+    <span class="shader-controls__summary-title">Background & sound</span>
+    <span class="shader-controls__summary-meta" id="shader-summary-readout">Particles / Sound off</span>
+  </summary>
   <div class="shader-controls__body">
     <p>
-      The background is an experiment too. Try another pattern, add some music,
-      or let your microphone drive the spectrogram.
+      The background is a side project of its own—a live WebGL2 ASCII shader.
+      Flip between patterns, turn on the generated synth loop, or feed your
+      microphone into the spectrogram.
     </p>
     <noscript>These experiments need JavaScript. The rest of the site doesn’t.</noscript>
-    <div class="shader-controls__row">
-      <button class="status-button" id="visuals-toggle" type="button" aria-pressed="false" disabled>Enable visuals</button>
-      <span class="shader-status" id="visuals-status" role="status">Visuals off</span>
-    </div>
-    <fieldset id="experiment-controls" disabled>
-      <legend>Background</legend>
-      <div class="shader-controls__row">
-        {SITE_CONFIG.shaderModes.map((mode) => (
-          <button class="status-button" type="button" data-mode={mode} aria-pressed={mode === SITE_CONFIG.defaultShaderMode}>
-            {mode === "stochastic" ? "Particles" : mode.charAt(0).toUpperCase() + mode.slice(1)}
-          </button>
-        ))}
+    <div class="shader-controls__grid">
+      <div class="shader-controls__group">
+        <div class="shader-controls__row">
+          <button class="status-button" id="visuals-toggle" type="button" aria-pressed="false" disabled>Enable visuals</button>
+          <span class="shader-status" id="visuals-status" role="status">Visuals off</span>
+        </div>
+        <fieldset id="experiment-controls" disabled>
+          <legend>Pattern</legend>
+          <div class="shader-controls__row">
+            {SITE_CONFIG.shaderModes.map((mode) => (
+              <button class="status-button" type="button" data-mode={mode} aria-pressed={mode === SITE_CONFIG.defaultShaderMode}>
+                {modeLabel(mode)}
+              </button>
+            ))}
+          </div>
+        </fieldset>
       </div>
-    </fieldset>
-    <fieldset id="audio-controls" disabled>
-      <legend>Sound</legend>
-      <div class="shader-controls__row">
-        <button class="status-button" id="audio-off" type="button" aria-pressed="true">Off</button>
-        <button class="status-button" id="music-enable" type="button" aria-pressed="false">Generated music</button>
-        <button class="status-button" id="mic-source-enable" type="button" aria-pressed="false">Use microphone</button>
-        <span class="shader-status" id="audio-status" role="status">Audio off</span>
+      <div class="shader-controls__group">
+        <fieldset id="audio-controls" disabled>
+          <legend>Sound</legend>
+          <div class="shader-controls__row">
+            <button class="status-button" id="audio-off" type="button" aria-pressed="true">Off</button>
+            <button class="status-button" id="music-enable" type="button" aria-pressed="false">Generated music</button>
+            <button class="status-button" id="mic-source-enable" type="button" aria-pressed="false">Use microphone</button>
+          </div>
+          <span class="shader-status" id="audio-status" role="status">Audio off</span>
+        </fieldset>
+        <div class="shader-controls__row">
+          <button class="status-button" id="zen-toggle" type="button" aria-pressed="false" disabled>View visuals only</button>
+          <button class="status-button" id="fullscreen-toggle" type="button" hidden>Fullscreen</button>
+          <button class="status-button" id="motion-enable" type="button" hidden>Enable device tilt</button>
+          <span class="shader-status" id="motion-status" role="status"></span>
+        </div>
       </div>
-    </fieldset>
-    <div class="shader-controls__row">
-      <button class="status-button" id="zen-toggle" type="button" aria-pressed="false" disabled>View visuals only</button>
-      <button class="status-button" id="fullscreen-toggle" type="button" hidden>Fullscreen</button>
-      <button class="status-button" id="motion-enable" type="button" hidden>Enable device tilt</button>
-      <span class="shader-status" id="motion-status" role="status"></span>
     </div>
     <p class="shader-controls__hint">
       Visuals start on and sound starts off. Reduced motion and your saved
@@ -51,14 +67,21 @@ import { SITE_CONFIG } from "../lib/config";
   import { createGenerativeMusic } from "../lib/music/generative";
 
   const panel = document.querySelector<HTMLDetailsElement>(".shader-controls")!;
-  document.querySelector<HTMLAnchorElement>("[data-open-background]")?.addEventListener("click", (event) => {
-    event.preventDefault();
+  const openPanel = () => {
     panel.open = true;
     panel.scrollIntoView({ block: "start" });
     panel.querySelector("summary")?.focus({ preventScroll: true });
+  };
+  document.querySelectorAll<HTMLElement>("[data-open-background]").forEach((trigger) => {
+    trigger.addEventListener("click", (event) => {
+      event.preventDefault();
+      openPanel();
+    });
   });
+
   const visualsToggle = document.querySelector<HTMLButtonElement>("#visuals-toggle")!;
   const visualsStatus = document.querySelector<HTMLElement>("#visuals-status")!;
+  const summaryReadout = document.querySelector<HTMLElement>("#shader-summary-readout");
   const experimentControls = document.querySelector<HTMLFieldSetElement>("#experiment-controls")!;
   const audioControls = document.querySelector<HTMLFieldSetElement>("#audio-controls")!;
   const zenToggle = document.querySelector<HTMLButtonElement>("#zen-toggle")!;
@@ -68,6 +91,9 @@ import { SITE_CONFIG } from "../lib/config";
   const audioOff = document.querySelector<HTMLButtonElement>("#audio-off")!;
   const audioStatus = document.querySelector<HTMLElement>("#audio-status")!;
   const modeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-mode]")];
+  const scopeModeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-scope-mode]")];
+  const scopeEnableButton = document.querySelector<HTMLButtonElement>("[data-scope-enable]");
+  const scopeReadout = document.querySelector<HTMLElement>("[data-scope-readout]");
   const audioWindow = window as Window & { __spectrogramAudioStream?: MediaStream };
   const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const motionEnable = document.querySelector<HTMLButtonElement>("#motion-enable")!;
@@ -75,17 +101,42 @@ import { SITE_CONFIG } from "../lib/config";
   const orientation = (window as Window & {
     DeviceOrientationEvent?: { requestPermission?: () => Promise<string> };
   }).DeviceOrientationEvent;
+
   let enabled = false;
   let ready = false;
   let activeMode = panel.dataset.defaultMode || "stochastic";
+  let activeAudio: "off" | "music" | "mic" = "off";
   let music: ReturnType<typeof createGenerativeMusic> | undefined;
   let micStream: MediaStream | undefined;
   let audioRequest = 0;
 
+  const formatMode = (mode: string) => {
+    if (mode === "stochastic") return "Particles";
+    if (mode === "contours") return "Contours";
+    return mode.charAt(0).toUpperCase() + mode.slice(1);
+  };
+
+  const syncReadouts = () => {
+    const modeName = formatMode(activeMode);
+    const soundLabel = activeAudio === "music" ? "Music on" : activeAudio === "mic" ? "Mic on" : "Sound off";
+    if (summaryReadout) {
+      summaryReadout.textContent = enabled ? `${modeName} / ${soundLabel}` : "Visuals paused";
+    }
+    if (scopeReadout) {
+      scopeReadout.textContent = enabled ? (ready ? modeName : "Starting shader…") : "Paused";
+    }
+    scopeModeButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.scopeMode === activeMode));
+      button.disabled = !enabled || !ready;
+    });
+  };
+
   const setAudioSource = (source: "off" | "music" | "mic") => {
+    activeAudio = source;
     audioOff.setAttribute("aria-pressed", String(source === "off"));
     musicEnable.setAttribute("aria-pressed", String(source === "music"));
     micEnable.setAttribute("aria-pressed", String(source === "mic"));
+    syncReadouts();
   };
 
   const stopAudio = () => {
@@ -112,6 +163,7 @@ import { SITE_CONFIG } from "../lib/config";
     experimentControls.disabled = !enabled || !ready;
     audioControls.disabled = !enabled || !ready;
     zenToggle.disabled = !enabled || !ready;
+    syncReadouts();
   };
 
   const setEnabled = (value: boolean, persist = false) => {
@@ -132,6 +184,7 @@ import { SITE_CONFIG } from "../lib/config";
   const setMode = (mode: string) => {
     activeMode = mode;
     modeButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
+    syncReadouts();
     window.dispatchEvent(new CustomEvent("background-mode-change", { detail: mode }));
   };
 
@@ -151,6 +204,7 @@ import { SITE_CONFIG } from "../lib/config";
   visualsToggle.disabled = false;
   if (motionPreference.matches) visualsStatus.textContent = "Visuals off — reduced motion preferred";
   visualsToggle.addEventListener("click", () => setEnabled(!enabled, true));
+  scopeEnableButton?.addEventListener("click", () => setEnabled(true, true));
   motionPreference.addEventListener("change", () => {
     if (motionPreference.matches) setEnabled(false);
   });
@@ -166,11 +220,18 @@ import { SITE_CONFIG } from "../lib/config";
     }
   }) as EventListener);
 
-  modeButtons.forEach((button) => button.addEventListener("click", () => {
-    const mode = button.dataset.mode!;
+  const selectMode = (mode: string) => {
     setMode(mode);
-    if (mode === "stochastic") stopAudio();
+    if (mode === "stochastic" || mode === "contours") stopAudio();
+  };
+
+  modeButtons.forEach((button) => button.addEventListener("click", () => {
+    selectMode(button.dataset.mode!);
   }));
+  scopeModeButtons.forEach((button) => button.addEventListener("click", () => {
+    selectMode(button.dataset.scopeMode!);
+  }));
+
   audioOff.addEventListener("click", stopAudio);
   musicEnable.addEventListener("click", async () => {
     stopAudio();
@@ -183,7 +244,7 @@ import { SITE_CONFIG } from "../lib/config";
         if (musicEnable.getAttribute("aria-pressed") !== "true") music?.mute();
         return;
       }
-      if (activeMode === "stochastic") setMode("sonogram");
+      if (activeMode === "stochastic" || activeMode === "contours") setMode("sonogram");
       dispatchStream(music.stream);
       setAudioSource("music");
       audioStatus.textContent = "Generated music on";
@@ -206,7 +267,7 @@ import { SITE_CONFIG } from "../lib/config";
         return;
       }
       micStream = stream;
-      if (activeMode === "stochastic") setMode("spectrogram");
+      if (activeMode === "stochastic" || activeMode === "contours") setMode("spectrogram");
       dispatchStream(stream);
       setAudioSource("mic");
       audioStatus.textContent = "Microphone on";
@@ -239,16 +300,16 @@ import { SITE_CONFIG } from "../lib/config";
     try { savedPreference = localStorage.getItem("background-enabled"); } catch {}
     if (!motionPreference.matches && savedPreference !== "false") {
       setEnabled(true);
+    } else {
+      syncReadouts();
     }
   };
-  // Wait for both deferred component scripts to install their event listeners.
   if (document.readyState === "complete") startDefaultBackground();
   else document.addEventListener("DOMContentLoaded", startDefaultBackground, { once: true });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) startDefaultBackground();
   });
 
-  // iOS requires a separate user gesture for device-orientation permission.
   motionEnable.hidden = !orientation?.requestPermission;
   motionEnable.addEventListener("click", async () => {
     try {

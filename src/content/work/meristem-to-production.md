@@ -1,6 +1,6 @@
 ---
 title: "Meristem to Production"
-summary: "Connecting tissue culture, clean plant stock, and greenhouse production in one propagation process."
+summary: "Tying microscopic meristem dissection, clean mother stock, and greenhouse acclimatization into one continuous propagation pipeline."
 period: "2019-2023"
 order: 4
 featured: false
@@ -11,7 +11,7 @@ tags:
   - process
 cover: "../../assets/projects/meristem-three-weeks.webp"
 coverAlt: "Small plantlets in individual culture vessels three weeks after meristem dissection"
-coverCaption: "Three weeks after meristem dissection, with the developing plantlets held in individual culture vessels."
+coverCaption: "Three weeks after meristem dissection, with developing plantlets growing in individual culture vessels."
 gallery:
   - src: "../../assets/projects/meristem-two-weeks.webp"
     alt: "A rack of labelled culture tubes containing plant material two weeks after meristem dissection"
@@ -19,18 +19,18 @@ gallery:
 links: []
 ---
 
-## Connecting the lab to production
+## Connecting the bench to the greenhouse
 
-A propagation process has to do more than produce healthy plants in a culture vessel. Those plants need to survive the move to a greenhouse, and the lab needs to maintain clean stock for the next cycle.
+Growing healthy plantlets in a glass tube is only the easy half of tissue culture. They still have to survive moving into a greenhouse, stay free of latent pathogens, and leave clean mother stock behind for the next cycle.
 
-This work connected meristem tip dissection and pathogen screening with stock storage, tissue culture media, and acclimatization. The photographs record the small, early stages of that process: labelled cultures at two weeks and developing plantlets at three weeks after dissection.
+Over a few years of lab and facility work, I helped tie those pieces together into one pipeline—from dissecting tiny meristem tips under a microscope all the way through delivering thousands of clean plants into commercial production. The photos here capture the very start of that chain: labelled culture tubes at two weeks and young plantlets at three weeks post-dissection.
 
-## The connected pieces
+## How the pieces fit together
 
-- Meristem dissection and screening for pathogen elimination.
-- Long-term storage and maintenance of plant genetic material.
-- Media and propagation protocols adjusted through experimentation.
-- Acclimatization from sterile culture to greenhouse conditions.
-- Records linking nutrition, hormones, and light in the lab to later production performance.
+- Meristem tip dissection and pathogen screening to clean up existing genetics.
+- Long-term maintenance and storage of clean mother stock.
+- Iterative media and protocol trials—including comparing aseptic workflows head-to-head when persistent contamination was slowing the lab down.
+- Acclimatization from sterile culture vessels to greenhouse benches.
+- Tracking lab variables—nutrition, hormones, and light—against how those plants actually performed downstream.
 
-The process also had to fit the facility’s existing climate control and irrigation. Treating the lab and greenhouse as one system made production performance part of the feedback for lab decisions.
+Everything also had to play nicely with the facility’s existing irrigation and climate controls. Treating the tissue-culture lab and the greenhouse as one shared system meant greenhouse results actually fed back into what we changed at the lab bench.

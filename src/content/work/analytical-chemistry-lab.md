@@ -1,6 +1,6 @@
 ---
 title: "Analytical Chemistry Lab"
-summary: "I set up a chemistry lab from scratch around a Waters UHPLC to bring potency testing in house for medicinal cannabis."
+summary: "Built an in-house chemistry lab from scratch around a Waters Acquity ARC UHPLC so we could stop waiting on noisy third-party potency results."
 period: "2022"
 order: 6
 featured: false
@@ -11,25 +11,31 @@ tags:
   - operations
 cover: "../../assets/projects/analytical-lab.webp"
 coverAlt: "Waters Acquity ARC chromatography instrument with solvent bottles and labelled instrument modules"
-coverCaption: "The Waters Acquity ARC instrument at the centre of the lab’s analysis workflow."
+coverCaption: "The Waters Acquity ARC at the centre of the lab’s potency workflow."
 gallery:
   - src: "../../assets/projects/analytical-samples.webp"
     alt: "Labelled tubes holding plant samples and liquid on a laboratory bench"
-    caption: "Prepared samples on the bench: sample handling was part of the work alongside the instrument and methods."
+    caption: "Prepared samples on the bench—cleaning up sample handling mattered just as much as tuning the instrument."
     wide: true
   - src: "../../assets/projects/analytical-chromatogram.webp"
     alt: "Chromatogram with separated, labelled peaks across the analysis run"
-    caption: "Chromatogram showing 14 cannabinoids plus a diazepam calibration peak."
+    caption: "Chromatogram separating 14 cannabinoids alongside a diazepam calibration standard."
     wide: true
 links: []
 ---
 
-Before the lab, we relied on third-party labs. Results varied enough from lab to lab that they were hard to use for day-to-day decisions. Sending samples out also meant cost and paperwork, plus waiting for results. That made it hard to respond quickly or to gather enough data to improve.
+Before we had our own lab, we sent everything out to third-party testing labs. The trouble was that numbers drifted enough from lab to lab that they were hard to trust for day-to-day calls—and between the cost, paperwork, and turnaround time, results usually showed up too late to actually steer a harvest.
 
-The in-house lab changed that. We could run more measurements, screen material cost-effectively, and get results fast. That let us make business decisions from our own data: pricing, production volumes, which plant material to keep, cultivation practices, and harvest timing. It also helped us spot plants with unusual medicinal profiles.
+Setting up an in-house lab changed the rhythm completely. We could run way more samples cheaply, get numbers back fast, and make real cultivation and breeding calls from our own data: which genotypes to keep, when to harvest, how to price batches, and how to spot plants with unusual metabolite profiles.
 
-Building the lab was more than setting up the instrument. I researched methods from the literature, tried several, and adapted one to our UHPLC system and column chemistry. I optimized the solvent gradient to get clean peak separation in minimal time, with accurate simultaneous detection and quantitation of 14 cannabinoids. That work was part of qualifying the instrument and the method together, so the numbers stayed trustworthy run after run.
+## Instrument setup and method work
 
-I developed a single-tube extraction method to replace the multi-step mortar-and-pestle workflow. I dried the material before extraction and adjusted measurements for water content through the process. With the material dry enough, we could run the full extraction in one tube, simplifying pelleting, filtering, and sample dilution. I tested it against the by-the-books method on time, materials, steps, and measurement quality. The single-tube method gave a better potency measurement, in part by avoiding resin left behind on the mortar and pestle.
+Building the room meant handling lab layout, equipment procurement, installation and operational qualification, and then getting the chemistry dialed in. I dug through published methods, tested a handful, and adapted one to our Waters Acquity ARC UHPLC and column chemistry. Tuning the solvent gradient gave clean baseline separation for simultaneous quantitation of 14 cannabinoids (calibrated against a diazepam internal standard) while keeping run times short.
 
-The lab worked alongside tissue culture and micro/pathology, and with the cultivation and production team. Chemistry gave those teams a shared source of truth for what was changing in the plants and whether it mattered.
+## Ditching the mortar and pestle
+
+Sample prep was the quiet bottleneck. The textbook workflow used a multi-step mortar-and-pestle grind that was slow and messy, so I worked out a single-tube extraction instead: dry the plant material beforehand, track water content through the calculation, and run the whole extraction, pelleting, filtering, and dilution inside one tube.
+
+When I benchmarked it against the by-the-books protocol on time, consumables, steps, and measurement quality, the single-tube method won across the board—and actually gave cleaner potency numbers, partly because sticky resin wasn’t getting left behind on the mortar and pestle.
+
+The chemistry lab sat right alongside tissue culture, pathology, and cultivation, giving everyone a shared set of numbers for what was actually changing in the plants.

@@ -2,14 +2,14 @@
 import { THEMES } from "../lib/themes";
 import { SITE_CONFIG } from "../lib/config";
 
-const activeThemes = SITE_CONFIG.themes.map(id => THEMES[id]).filter(Boolean);
+const activeThemes = SITE_CONFIG.themes.map((id) => THEMES[id]).filter(Boolean);
 ---
 
 <div class="theme-toggle" role="group" aria-label="Colour theme">
   {activeThemes.map((theme) => (
-    <button 
-      type="button" 
-      class="theme-button" 
+    <button
+      type="button"
+      class="theme-button"
       data-theme-target={theme.id}
       title={theme.name}
       aria-pressed={theme.id === SITE_CONFIG.defaultTheme}
@@ -31,8 +31,7 @@ const activeThemes = SITE_CONFIG.themes.map(id => THEMES[id]).filter(Boolean);
   };
 
   applyTheme(document.documentElement.dataset.theme || "everforest-light");
-  const buttons = document.querySelectorAll("[data-theme-target]");
-  buttons.forEach((button) => {
+  document.querySelectorAll("[data-theme-target]").forEach((button) => {
     button.addEventListener("click", () => {
       const theme = (button as HTMLElement).dataset.themeTarget;
       if (theme) applyTheme(theme);

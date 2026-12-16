@@ -9,17 +9,17 @@ dialog.image-viewer {
   margin: auto;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 0.35rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
   background: var(--paper);
   color: var(--text);
   font-family: var(--font-body);
   font-size: var(--type-body);
   font-weight: 400;
   line-height: 1.5;
+  box-shadow: var(--frame-shadow);
 }
 
-/* Also hide the fallback markup in browsers without native dialog styling. */
 dialog.image-viewer:not([open]) {
   display: none;
 }
@@ -30,8 +30,7 @@ dialog.image-viewer[open] {
 }
 
 dialog.image-viewer::backdrop {
-  background: var(--bg);
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
 }
 
 .image-viewer .image-viewer__toolbar {
@@ -42,9 +41,8 @@ dialog.image-viewer::backdrop {
   gap: 0.5rem 0.75rem;
   min-width: 0;
   min-height: 0;
-  /* Keep controls reachable without letting enlarged text consume the stage. */
   max-height: 42%;
-  padding: 0.75rem;
+  padding: 0.75rem 1rem;
   overflow: auto;
   overscroll-behavior: contain;
   scroll-padding: 0.5rem;
@@ -78,11 +76,12 @@ dialog.image-viewer::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: 2.5rem;
+  min-height: 2.4rem;
   max-width: 100%;
-  padding: 0.4rem 0.5rem;
+  padding: 0.35rem 0.65rem;
   font: inherit;
+  font-size: var(--type-meta);
   line-height: 1.25;
   text-align: center;
   white-space: normal;
@@ -91,9 +90,9 @@ dialog.image-viewer::backdrop {
 
 .image-viewer .image-viewer__controls button,
 .image-viewer .image-viewer__close {
-  border: 1px solid var(--border);
-  border-radius: 0.35rem;
-  background: var(--paper);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
   color: var(--text);
   cursor: pointer;
 }
@@ -106,9 +105,7 @@ dialog.image-viewer::backdrop {
 .image-viewer .image-viewer__controls button[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent);
-  color: var(--paper);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  color: var(--accent-ink);
 }
 
 .image-viewer .image-viewer__original {
@@ -129,27 +126,28 @@ dialog.image-viewer::backdrop {
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
-  padding: 0.75rem;
+  padding: 1rem;
   overflow: auto;
   overscroll-behavior: contain;
   border-block: 1px solid var(--border);
-  background: var(--bg);
+  background-color: var(--surface);
+  background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
 .image-viewer .image-viewer__stage:focus-visible {
-  /* Draw inside the scrollport so neither the dialog nor scrolling clips it. */
   outline: 2px solid var(--accent);
   outline-offset: -4px;
 }
 
 .image-viewer .image-viewer__image {
   display: block;
-  /* The component supplies intrinsic CSS pixels here or as an inline width. */
   width: var(--image-width, auto);
   max-width: none;
   height: auto;
   max-height: none;
   margin: 0 auto;
+  border: 1px solid color-mix(in srgb, var(--border-strong) 55%, transparent);
 }
 
 .image-viewer[data-mode="fit"] .image-viewer__image {
@@ -166,11 +164,12 @@ dialog.image-viewer::backdrop {
   min-width: 0;
   min-height: 0;
   margin: 0;
-  padding: 0.65rem 0.75rem;
+  padding: 0.65rem 1rem;
   overflow: auto;
   overscroll-behavior: contain;
   color: var(--muted);
-  line-height: 1.4;
+  font-size: var(--type-meta);
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 

@@ -2,71 +2,168 @@
 import { getCollection } from "astro:content";
 import SectionCard from "../components/SectionCard.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { SITE_CONFIG } from "../lib/config";
 
 const featuredWork = (await getCollection("work"))
   .filter((entry) => entry.data.featured)
   .sort((a, b) => a.data.order - b.data.order);
+const [flagshipWork, ...supportingWork] = featuredWork;
 const writing = (await getCollection("writing"))
   .sort((a, b) => a.data.order - b.data.order)
   .slice(0, 2);
 const baseUrl = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
+
+const mediaPropsFor = (slug: string) => {
+  switch (slug) {
+    case "avenue-intelligence":
+      return { imageFit: "cover" as const, imagePosition: "top center", imageSurface: "default" as const };
+    case "mac-controller":
+      return { imageFit: "contain" as const, imagePosition: "center", imageSurface: "light" as const };
+    case "prismatic":
+      return { imageFit: "cover" as const, imagePosition: "center 18%", imageSurface: "default" as const };
+    case "analytical-chemistry-lab":
+      return { imageFit: "cover" as const, imagePosition: "center 40%", imageSurface: "default" as const };
+    default:
+      return { imageFit: "cover" as const, imagePosition: "center", imageSurface: "default" as const };
+  }
+};
+
+const modeLabel = (mode: string) => {
+  if (mode === "stochastic") return "Particles";
+  if (mode === "contours") return "Contours";
+  return mode.charAt(0).toUpperCase() + mode.slice(1);
+};
 ---
 
 <BaseLayout title="Finlay Small | smallSolutions">
   <section class="hero-panel" aria-labelledby="intro-heading">
-    <h1 id="intro-heading">Hi, I’m Finlay.</h1>
-    <p class="hero-copy">
-      I build and run production systems. I got here through plant science,
-      where electronics and software became tools for running experiments
-      and improving how things worked.
-    </p>
-    <p class="hero-note">
-      Today I’m technical co-founder of
-      <a href={`${baseUrl}projects/avenue-intelligence/`}>Avenue Intelligence</a>,
-      where I build and operate an IoT analytics platform with deployments
-      across Canada and the US.
-    </p>
-    <p class="hero-note">
-      I’m based in Meaford, Ontario, and work remotely. I’m open to staff-level
-      platform or production engineering roles and consulting—from bioreactors
-      and low-power electronics to analytics platforms and practical AI tools.
-    </p>
-    <a href="mailto:fsmall90@gmail.com">Get in touch</a>
+    <div class="hero-panel__copy">
+      <h1 id="intro-heading">Hi, I’m Finlay.</h1>
+      <p class="hero-copy">
+        I build hardware, software, and the messy glue between them. I started
+        out in plant science at Guelph and ended up teaching myself electronics,
+        Linux, and data engineering because running good experiments usually
+        meant building my own tools.
+      </p>
+      <p class="hero-note">
+        Right now I’m technical co-founder at
+        <a href={`${baseUrl}projects/avenue-intelligence/`}>Avenue Intelligence</a>,
+        where I design, build, and run a fleet of low-power pedestrian sensors
+        and the analytics platform behind them across Canada and the US.
+      </p>
+      <p class="hero-note">
+        I live in Meaford, Ontario, and work remotely. I’m open to staff-level
+        systems or production engineering roles and consulting—whether that’s
+        low-power hardware and bioreactors, analytics infrastructure, or
+        practical AI tooling.
+      </p>
+      <div class="hero-actions">
+        <a class="action-button action-button--primary" href="mailto:fsmall90@gmail.com">Get in touch</a>
+        <a class="action-button" href="#projects">Featured work</a>
+        <a class="hero-actions__link" href="https://github.com/bigFin">GitHub</a>
+      </div>
+    </div>
+
+    <aside class="hero-instrument" aria-label="Live background instrument and overview">
+      <div class="hero-scope">
+        <div class="hero-scope__bar">
+          <span class="hero-scope__title">Live ASCII field</span>
+          <span class="hero-scope__readout" data-scope-readout>Particles</span>
+        </div>
+        <div class="hero-scope__viewport">
+          <div class="hero-scope__reticle" aria-hidden="true"></div>
+          <div class="hero-scope__paused">
+            <p>Background visuals are paused.</p>
+            <button type="button" class="scope-chip" data-scope-enable>Enable visuals</button>
+          </div>
+        </div>
+        <div class="hero-scope__controls" role="group" aria-label="Quick shader pattern">
+          {SITE_CONFIG.shaderModes.map((mode) => (
+            <button
+              type="button"
+              class="scope-chip"
+              data-scope-mode={mode}
+              aria-pressed={mode === SITE_CONFIG.defaultShaderMode}
+              disabled
+            >
+              {modeLabel(mode)}
+            </button>
+          ))}
+          <a class="scope-more" href="#background" data-open-background>Sound</a>
+        </div>
+      </div>
+
+      <dl class="field-ledger">
+        <div class="field-ledger__row">
+          <dt>Based</dt>
+          <dd>Meaford, Ontario (remote)</dd>
+        </div>
+        <div class="field-ledger__row">
+          <dt>Day job</dt>
+          <dd>Co-founder, Avenue Intelligence</dd>
+        </div>
+        <div class="field-ledger__row">
+          <dt>Into</dt>
+          <dd>Hardware, plant science, NixOS, analytics, AI</dd>
+        </div>
+      </dl>
+    </aside>
   </section>
 
   <section class="content-section" id="projects" aria-labelledby="projects-heading">
     <div class="section-heading section-heading--row">
       <h2 id="projects-heading">Projects</h2>
-      <a href={`${baseUrl}projects/`}>All projects</a>
+      <a class="section-heading__link" href={`${baseUrl}projects/`}>All projects</a>
     </div>
-    <div class="project-list">
-      {featuredWork.map((entry) => (
+    <div class="project-showcase">
+      {flagshipWork && (
         <SectionCard
-          href={`/projects/${entry.slug}/`}
+          href={`/projects/${flagshipWork.slug}/`}
           headingLevel="h3"
-          title={entry.data.title}
-          summary={entry.data.summary}
-          meta={entry.data.period}
-          image={entry.data.cover}
-          imageAlt={entry.data.coverAlt}
+          variant="featured"
+          title={flagshipWork.data.title}
+          summary={flagshipWork.data.summary}
+          meta={flagshipWork.data.period}
+          tags={flagshipWork.data.tags}
+          image={flagshipWork.data.cover}
+          imageAlt={flagshipWork.data.coverAlt}
+          {...mediaPropsFor(flagshipWork.slug)}
         />
-      ))}
+      )}
+      <div class="project-grid">
+        {supportingWork.map((entry) => (
+          <SectionCard
+            href={`/projects/${entry.slug}/`}
+            headingLevel="h3"
+            variant="grid"
+            title={entry.data.title}
+            summary={entry.data.summary}
+            meta={entry.data.period}
+            tags={entry.data.tags}
+            image={entry.data.cover}
+            imageAlt={entry.data.coverAlt}
+            {...mediaPropsFor(entry.slug)}
+          />
+        ))}
+      </div>
     </div>
   </section>
 
   <section class="content-section" aria-labelledby="writing-heading">
     <div class="section-heading section-heading--row">
       <h2 id="writing-heading">Writing</h2>
-      <a href={`${baseUrl}writing/`}>All writing</a>
+      <a class="section-heading__link" href={`${baseUrl}writing/`}>All writing</a>
     </div>
-    <div class="project-list">
+    <div class="writing-grid">
       {writing.map((entry) => (
         <SectionCard
           href={`/writing/${entry.slug}/`}
           headingLevel="h3"
+          variant="writing"
           title={entry.data.title}
           summary={entry.data.summary}
           meta={entry.data.date}
+          tags={entry.data.tags}
         />
       ))}
     </div>

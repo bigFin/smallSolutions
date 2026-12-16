@@ -44,32 +44,38 @@ const homeHref = baseUrl;
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="site-shell">
-      <header class="site-header">
-        <a class="site-mark" href={homeHref}>
-          <span class="site-mark__label">smallSolutions</span>
-        </a>
-        <nav class="site-nav" aria-label="Primary">
-          <NavLink href="/projects" label="Projects" currentPath={currentPath} />
-          <NavLink href="/writing" label="Writing" currentPath={currentPath} />
-          <a href="#background" data-open-background>Background</a>
-        </nav>
-        <ThemeToggle />
-      </header>
+    <div class="page-frame">
+      <div class="site-shell">
+        <header class="site-header">
+          <a class="site-mark" href={homeHref}>
+            <span class="site-mark__lamp" aria-hidden="true"></span>
+            <span class="site-mark__label">smallSolutions</span>
+          </a>
+          <nav class="site-nav" aria-label="Primary">
+            <NavLink href="/projects" label="Projects" currentPath={currentPath} />
+            <NavLink href="/writing" label="Writing" currentPath={currentPath} />
+            <a href="#background" data-open-background>Background</a>
+          </nav>
+          <ThemeToggle />
+        </header>
 
-      <main class="site-main" id="main" tabindex="-1">
-        <slot />
-      </main>
+        <main class="site-main" id="main" tabindex="-1">
+          <slot />
+        </main>
 
-      <footer class="site-footer">
-        <p class="site-footer__mark">Finlay Small</p>
-        <div class="footer-links">
-          <a href="https://github.com/bigFin">GitHub</a>
-          <a href="mailto:fsmall90@gmail.com">fsmall90@gmail.com</a>
-        </div>
-      </footer>
+        <footer class="site-footer">
+          <div class="site-footer__identity">
+            <p class="site-footer__mark">Finlay Small</p>
+            <p class="site-footer__location">Meaford, Ontario</p>
+          </div>
+          <div class="footer-links">
+            <a href="https://github.com/bigFin">GitHub</a>
+            <a href="mailto:fsmall90@gmail.com">fsmall90@gmail.com</a>
+          </div>
+        </footer>
+      </div>
+      <ShaderControls />
     </div>
     <AsciiBackground />
-    <ShaderControls />
   </body>
 </html>

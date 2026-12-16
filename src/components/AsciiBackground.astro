@@ -36,8 +36,6 @@
     try {
       await renderer.init();
     } catch (e) {
-      // Disposing an uninitialized Three renderer calls init() again through
-      // setAnimationLoop(), leaving the failed init promise unhandled.
       if (renderer.initialized) renderer.dispose();
       throw new Error("This browser couldn’t start WebGL2. The site works without the background.", { cause: e });
     }
@@ -60,11 +58,11 @@
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    // 1. Generate Character Atlas (Mixed classic, block, and Braille)
+    // 1. Generate Crisp Transparent Character Atlas (classic, stipple, and Braille)
     const charList = " .:-=+*#%@░▒▓█⠁⠂⠃⠄⠅⠆⠇⠈⠉⠊⠋⠌⠍⠎⠏⠐⠑⠒⠓⠔⠕⠖⠗⠘⠙⠚⠛⠜⠝⠞⠟⠠⠡⠢⠣⠤⠥⠦⠧⠨⠩⠪⠫⠬⠭⠮⠯⠰⠱⠲⠳⠴⠵⠶⠷⠸⠹⠺⠻⠼⠽⠾⠿".split("").slice(0, 64);
     const tileSize = 32;
     const atlasCols = 8;
-    const atlasRows = 8; 
+    const atlasRows = 8;
     const atlasWidth = atlasCols * tileSize;
     const atlasHeight = atlasRows * tileSize;
 
@@ -73,23 +71,25 @@
     atlasCanvas.height = atlasHeight;
     const ctx = atlasCanvas.getContext("2d");
     if (ctx) {
-      ctx.fillStyle = "black";
-      ctx.fillRect(0, 0, atlasWidth, atlasHeight);
-      ctx.font = `bold ${tileSize * 0.85}px "Iosevka Aile", "Iosevka", monospace`;
-      ctx.fillStyle = "white";
+      // Keep the atlas background transparent so alpha carries the exact glyph mask.
+      ctx.clearRect(0, 0, atlasWidth, atlasHeight);
+      ctx.font = `700 ${tileSize * 0.82}px "Iosevka Term", "Iosevka", ui-monospace, "Lucida Console", monospace`;
+      ctx.fillStyle = "#ffffff";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
       charList.forEach((char, i) => {
         const x = (i % atlasCols) * tileSize + tileSize / 2;
-        const y = Math.floor(i / atlasCols) * tileSize + tileSize / 2;
+        const y = Math.floor(i / atlasCols) * tileSize + tileSize / 2 + 1;
         ctx.fillText(char, x, y);
       });
     }
 
     const atlasTexture = new THREE.CanvasTexture(atlasCanvas);
-    atlasTexture.minFilter = THREE.NearestFilter;
-    atlasTexture.magFilter = THREE.NearestFilter;
+    atlasTexture.flipY = false;
+    atlasTexture.minFilter = THREE.LinearFilter;
+    atlasTexture.magFilter = THREE.LinearFilter;
+    atlasTexture.needsUpdate = true;
 
     // 2. Theme Handling
     const gradientCanvas = document.createElement("canvas");
@@ -98,36 +98,14 @@
     const gCtx = gradientCanvas.getContext("2d");
     const gradientTexture = new THREE.CanvasTexture(gradientCanvas);
 
-    const updateThemeAssets = (themeId: string) => {
-      const config = getTheme(themeId);
-      
-      if (gCtx) {
-        const grad = gCtx.createLinearGradient(0, 0, 256, 0);
-        config.gradient.forEach((color, i) => {
-          grad.addColorStop(i / (config.gradient.length - 1), color);
-        });
-        gCtx.fillStyle = grad;
-        gCtx.fillRect(0, 0, 256, 1);
-        gradientTexture.needsUpdate = true;
-      }
-
-      if (emailDyeColorLowUniform) {
-        emailDyeColorLowUniform.value.set(...config.dye.low);
-        emailDyeColorMidUniform.value.set(...config.dye.mid);
-        emailDyeColorHighUniform.value.set(...config.dye.high);
-        emailDyeColorPeakUniform.value.set(...config.dye.peak);
-      }
-    };
-
     // 3. Create a dynamic source texture using Nodes
     const noiseTarget = new THREE.RenderTarget(512, 512);
     const noiseScene = new THREE.Scene();
     const noiseMaterial = new THREE.MeshBasicNodeMaterial();
-    
+
     const noiseTime = uniform(float(0));
     const mousePosUniform = uniform(new THREE.Vector2(0.5, 0.5));
-    
-    // Each visit starts quietly; experimental modes are explicitly selected.
+
     const normalizeMode = (mode: string | null | undefined) => {
       const cleanMode = mode?.trim();
       if (!cleanMode) return SITE_CONFIG.defaultShaderMode;
@@ -136,10 +114,24 @@
       return lowerMode;
     };
     const initialMode = SITE_CONFIG.defaultShaderMode;
-    const modeMap: Record<string, number> = { smoke: 0, warp: 1, grid: 2, topo: 3, lines: 4, lines2: 5, vibe: 6, stochastic: 7, nexus: 8, spectrogram: 9, syntheticSpectrogram: 10, "stochastic-plus": 11 };
+    const modeMap: Record<string, number> = {
+      smoke: 0,
+      warp: 1,
+      grid: 2,
+      topo: 3,
+      lines: 4,
+      lines2: 5,
+      contours: 5,
+      vibe: 6,
+      stochastic: 7,
+      nexus: 8,
+      spectrogram: 9,
+      syntheticSpectrogram: 10,
+      "stochastic-plus": 11,
+    };
     let activeMode = initialMode;
-    const modeIndex = uniform(float(modeMap[initialMode] ?? 0)); 
-    
+    const modeIndex = uniform(float(modeMap[initialMode] ?? 7));
+
     // --- MODE COMPOSITE ---
     const finalNoise = select(
       modeIndex.equal(0),
@@ -182,9 +174,9 @@
         )
       )
     );
-    
+
     noiseMaterial.colorNode = finalNoise;
-    
+
     const noiseQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), noiseMaterial);
     noiseScene.add(noiseQuad);
 
@@ -213,12 +205,14 @@
       connectAudioStream((window as any).__spectrogramAudioStream);
     }
 
-    // 4. Uniforms (Grid size adjusted for chunkier look)
+    // 4. Uniforms (Crisp 10x18 terminal cell grid for legible ASCII & Braille glyphs)
+    const cellW = 10;
+    const cellH = 18;
     const viewportSizeUniform = uniform(new THREE.Vector2(window.innerWidth, window.innerHeight));
-    const gridSizeUniform = uniform(new THREE.Vector2(window.innerWidth / 8, window.innerHeight / 16));
+    const gridSizeUniform = uniform(new THREE.Vector2(window.innerWidth / cellW, window.innerHeight / cellH));
     const gridOriginUniform = uniform(new THREE.Vector2(0, 0));
     const gridDisplaySizeUniform = uniform(new THREE.Vector2(window.innerWidth, window.innerHeight));
-    const displayCellSizeUniform = uniform(new THREE.Vector2(8, 16));
+    const displayCellSizeUniform = uniform(new THREE.Vector2(cellW, cellH));
     const atlasSizeUniform = uniform(new THREE.Vector2(atlasWidth, atlasHeight));
     const tileSizeUniform = uniform(new THREE.Vector2(tileSize, tileSize));
     const atlasColsUniform = uniform(float(atlasCols));
@@ -233,31 +227,45 @@
     const emailDyeColorMidUniform = uniform(new THREE.Vector3(0, 0, 0));
     const emailDyeColorHighUniform = uniform(new THREE.Vector3(0, 0, 0));
     const emailDyeColorPeakUniform = uniform(new THREE.Vector3(0, 0, 0));
+    const bgColor = new THREE.Color("#ede3c8");
+    const backgroundColorUniform = uniform(new THREE.Vector3(bgColor.r, bgColor.g, bgColor.b));
 
-    // Listen for mode changes
+    const updateThemeAssets = (themeId: string) => {
+      const config = getTheme(themeId);
+
+      if (gCtx) {
+        const grad = gCtx.createLinearGradient(0, 0, 256, 0);
+        config.gradient.forEach((color, i) => {
+          grad.addColorStop(i / (config.gradient.length - 1), color);
+        });
+        gCtx.fillStyle = grad;
+        gCtx.fillRect(0, 0, 256, 1);
+        gradientTexture.needsUpdate = true;
+      }
+
+      // THREE.Color parses CSS hex in sRGB and stores linear components for the WebGPU output pipeline.
+      bgColor.set(config.canvasBg);
+      backgroundColorUniform.value.set(bgColor.r, bgColor.g, bgColor.b);
+      emailDyeColorLowUniform.value.set(...config.dye.low);
+      emailDyeColorMidUniform.value.set(...config.dye.mid);
+      emailDyeColorHighUniform.value.set(...config.dye.high);
+      emailDyeColorPeakUniform.value.set(...config.dye.peak);
+    };
+
     window.addEventListener("background-mode-change", (e: any) => {
       const mode = normalizeMode(e.detail);
       activeMode = mode;
-      if (mode === "smoke") modeIndex.value = 0;
-      if (mode === "warp") modeIndex.value = 1;
-      if (mode === "grid") modeIndex.value = 2;
-      if (mode === "topo") modeIndex.value = 3;
-      if (mode === "lines") modeIndex.value = 4;
-      if (mode === "lines2") modeIndex.value = 5;
-      if (mode === "vibe") modeIndex.value = 6;
-      if (mode === "stochastic") modeIndex.value = 7;
-      if (mode === "nexus") modeIndex.value = 8;
-      if (mode === "spectrogram") modeIndex.value = 9;
-      if (mode === "sonogram") modeIndex.value = 9;
-      if (mode === "syntheticSpectrogram") modeIndex.value = 10;
-      if (mode === "stochastic-plus") modeIndex.value = 11;
+      if (mode in modeMap) {
+        modeIndex.value = modeMap[mode];
+      } else if (mode === "sonogram") {
+        modeIndex.value = 9;
+      }
     });
 
-    // Initialize theme
     const savedTheme = document.documentElement.dataset.theme || SITE_CONFIG.defaultTheme;
     updateThemeAssets(savedTheme);
 
-    // 5. Material
+    // 5. Material — delicate Braille & classic typographic ramp: space, ., :, +, ⠦, ⣿
     const material = buildAsciiMaterial({
       atlasTexture,
       glyphTexture: noiseTarget.texture,
@@ -268,7 +276,7 @@
       useRampDither: true,
       useGradientSignal: true,
       invertGradient: false,
-      glyphRampIndices: [0, 4, 10, 13, 32, 63], 
+      glyphRampIndices: [0, 1, 2, 5, 29, 63],
       viewportSizeUniform,
       gridSizeUniform,
       gridOriginUniform,
@@ -288,15 +296,17 @@
       emailDyeColorMidUniform,
       emailDyeColorHighUniform,
       emailDyeColorPeakUniform,
+      backgroundColorUniform,
     });
 
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     scene.add(quad);
 
-    let targetMouseX = 0.5;
-    let targetMouseY = 0.5;
-    let currentMouseX = 0.5;
-    let currentMouseY = 0.5;
+    const isNarrow = window.innerWidth < 900;
+    let targetMouseX = isNarrow ? 0.5 : 0.72;
+    let targetMouseY = isNarrow ? 0.35 : 0.68;
+    let currentMouseX = targetMouseX;
+    let currentMouseY = targetMouseY;
     let orientationActive = false;
 
     window.addEventListener("mousemove", (e) => {
@@ -320,7 +330,7 @@
       noiseTime.value = t;
       debugTimeUniform.value = t;
 
-      const inputEase = activeMode === "stochastic" || activeMode === "stochastic-plus" ? 0.32 : orientationActive ? 0.09 : 0.05;
+      const inputEase = activeMode === "stochastic" || activeMode === "stochastic-plus" ? 0.32 : orientationActive ? 0.09 : 0.07;
       currentMouseX += (targetMouseX - currentMouseX) * inputEase;
       currentMouseY += (targetMouseY - currentMouseY) * inputEase;
       emailDyeDebugCenterUniform.value.set(currentMouseX, currentMouseY);
@@ -357,10 +367,9 @@
       sonogramBackground.resize(w, h);
       viewportSizeUniform.value.set(w, h);
       gridDisplaySizeUniform.value.set(w, h);
-      gridSizeUniform.value.set(w / 8, h / 16);
+      gridSizeUniform.value.set(w / cellW, h / cellH);
     });
 
-    // Theme Mutation Observer
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         if (mutation.attributeName === "data-theme") {

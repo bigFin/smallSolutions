@@ -1,6 +1,6 @@
 ---
 title: "Avenue Intelligence"
-summary: "An analytics app that presents pedestrian traffic information and helps manage a fleet of devices."
+summary: "Low-power LoRaWAN pedestrian sensors, custom PCBs, and the analytics stack behind them—counting 4–5 million people a month across Canada and the US."
 period: "2023-Present"
 order: 1
 featured: true
@@ -17,23 +17,25 @@ links:
     href: "https://avenueintelligence.com/"
 ---
 
-I’m technical co-founder of Avenue Intelligence. The system routinely counts 4 to 5 million people a month and has counted hundreds of millions in total, with customer deployments across Canada and the US.
+I’m technical co-founder of Avenue Intelligence. The problem sounds simple on paper: count foot traffic outdoors without building a surveillance camera. In practice, the sensors have to run on batteries for a long stretch, survive Canadian winters, and send data out of spots with patchy radio coverage. Today the fleet routinely counts 4 to 5 million people a month and has logged hundreds of millions across Canada and the US.
 
-## The rebuild
+## Hardware and firmware
 
-The first version was a small team effort, built as we grew. Running it helped me understand what mattered in production. I have since rebuilt the stack myself, following experiments with different storage and analytics options.
+We started on prototype dev boards and went through multiple custom PCB revisions to get the cost, thermals, and reliability right. A big part of that work was isolating the LoRaWAN radio bursts from the ultra-low-power analog sensing circuitry so voltage sag and electrical noise wouldn’t skew counts. On the firmware side, I wrote and tested the embedded packet encoding and decoders end to end—from radio transmission all the way into the database.
 
-The rebuilt platform reflects what worked best at our scale:
+## Rebuilding the data stack
 
-- ChirpStack for ingestion from the sensor fleet.
-- Delta Lake on Azure Blob for storage.
+The first version of the platform was a small team build leaning on InfluxDB and MongoDB, which got awkward fast once we needed long time-span aggregates across lots of locations. Running it in production made the bottlenecks obvious, so I rebuilt the stack myself in a monorepo and moved it onto NixOS and Kubernetes:
+
+- ChirpStack (plus AWS IoT Core where private networks make sense) for LoRaWAN ingestion from the sensor fleet.
+- Delta Lake on Azure Blob as the primary object-storage layer.
 - Postgres for day-to-day application transactions (OLTP).
-- DuckDB for analytical queries (OLAP).
+- DuckDB for fast analytical queries (OLAP).
 
-I keep ClickHouse as an experimental second backend, which I may return to if customer numbers and workloads grow. Some infrastructure still runs on AWS.
+I still keep ClickHouse around as an experimental second backend in case workloads outgrow DuckDB, and a few pieces of infrastructure still live on AWS.
 
-## Building and operating it
+## Working with messy real-world data
 
-The devices are designed for low power use, long battery life, and long-range LoRa radio communication. My work spans the custom sensor hardware, firmware, data pipeline, ML layer, and web app.
+Weak radio coverage means packets drop, and standing up a new gateway isn’t always practical right away. On the ML side, I’ve built contextual models that combine historical counts with site and neighbourhood context to infer likely traffic across coverage gaps, along with an internal analytics MCP server and small-model evaluation harness for querying deployment data.
 
-I maintain the rebuilt stack in a monorepo and run it on NixOS and Kubernetes. I build and operate it as a team of one, including diagnosing failures.
+I build and operate the rebuilt stack mostly as a team of one—hardware, firmware, data pipeline, web app, and diagnosing whatever breaks in the field.

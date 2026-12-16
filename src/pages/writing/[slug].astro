@@ -21,10 +21,12 @@ const baseUrl = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
     <header class="detail-page__header">
       <h1>{entry.data.title}</h1>
       <p class="detail-page__summary">{entry.data.summary}</p>
-      <div class="detail-page__meta-row">
-        {entry.data.source
-          ? <time datetime={entry.data.source.published}>{entry.data.date}</time>
-          : <span>{entry.data.date}</span>}
+      <div class="detail-page__meta-bar">
+        <span class="meta-period">
+          {entry.data.source
+            ? <time datetime={entry.data.source.published}>{entry.data.date}</time>
+            : entry.data.date}
+        </span>
         <ul class="tag-list">
           {entry.data.tags.map((tag) => <li>{tag}</li>)}
         </ul>
@@ -43,15 +45,15 @@ const baseUrl = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
     {(previous || next) && (
       <nav class="writing-nav" aria-label="More writing">
         {previous && (
-          <a href={`${baseUrl}writing/${previous.slug}/`} rel="prev">
+          <a class="writing-nav__card" href={`${baseUrl}writing/${previous.slug}/`} rel="prev">
             <span class="writing-nav__direction">Previous entry</span>
-            <span>{previous.data.title}</span>
+            <span class="writing-nav__title">{previous.data.title}</span>
           </a>
         )}
         {next && (
-          <a class="writing-nav__next" href={`${baseUrl}writing/${next.slug}/`} rel="next">
+          <a class="writing-nav__card writing-nav__next" href={`${baseUrl}writing/${next.slug}/`} rel="next">
             <span class="writing-nav__direction">Next entry</span>
-            <span>{next.data.title}</span>
+            <span class="writing-nav__title">{next.data.title}</span>
           </a>
         )}
       </nav>

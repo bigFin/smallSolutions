@@ -14,7 +14,6 @@ import {
   texture,
   uv,
   vec2,
-  vec3,
 } from "three/tsl";
 
 export type AsciiMaterialOptions = {
@@ -47,6 +46,7 @@ export type AsciiMaterialOptions = {
   emailDyeColorMidUniform: any;
   emailDyeColorHighUniform: any;
   emailDyeColorPeakUniform: any;
+  backgroundColorUniform: any;
 };
 
 export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMaterial {
@@ -80,9 +80,9 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
     emailDyeColorMidUniform: debugMid,
     emailDyeColorHighUniform: debugHigh,
     emailDyeColorPeakUniform: debugPeak,
+    backgroundColorUniform: background,
   } = opts;
 
-  const background = vec3(0, 0, 0);
   const gradientRowCount = float(Math.max(1, gradientRowCountValue));
   const [ramp0, ramp1, ramp2, ramp3, ramp4, ramp5] = glyphRampIndices;
 
@@ -186,19 +186,19 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
     const overlayInk = overlayGlyphMask.mul(overlayGlyphState.g);
     const overlayActive = overlayGlyphState.g.greaterThan(float(0.001)).and(overlayEnabled.greaterThan(float(0.5)));
     const overlayCompositeMode = floor(overlayColorState.a.mul(float(255)).add(float(0.5)));
-    const overlayFillBlack = overlayCompositeMode.greaterThan(float(31)).and(
-      overlayCompositeMode.lessThan(float(96)),
-    );
-    const overlayFillScene = overlayCompositeMode.greaterThan(float(95));
+    const overlayOn = overlayEnabled.greaterThan(float(0.5));
+    const overlayFillBlack = overlayOn
+      .and(overlayCompositeMode.greaterThan(float(31)))
+      .and(overlayCompositeMode.lessThan(float(96)));
+    const overlayFillScene = overlayOn.and(overlayCompositeMode.greaterThan(float(95)));
     const overlayColorOverride = overlayCompositeMode.greaterThan(float(159));
-    
-    // Direct signal mapping for higher contrast
+
     const gradientSignal = clamp(
       invertGradient ? float(1).sub(sourceSignal) : sourceSignal,
       float(0),
       float(1),
     ).toVar();
-    
+
     const gradientSampleUv = vec2(
       gradientSignal,
       gradientIndexUniform.add(float(0.5)).div(gradientRowCount),
@@ -250,24 +250,12 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
     }
 
     const sceneGlyphMask = sampleGlyphMask(sceneGlyphIndex, localUv);
-    const scenePresence = smoothstep(0.02, 0.08, sourceSignal); // Lower threshold for sharper appearance
+    const scenePresence = smoothstep(0.02, 0.09, sourceSignal);
     const gradientColor = texture(gradientTexture, gradientSampleUv).rgb;
     const sceneColor = (useGradientSignal ? gradientColor : sourceState.rgb).toVar();
-    const sceneInk = sceneGlyphMask.mul(scenePresence);
-    const baseOutput = sceneColor.mul(sceneInk);
-    const baseCellOutput = select(
-      overlayFillBlack,
-      background,
-      select(overlayFillScene, sceneColor, baseOutput),
-    );
-    const overlayColor = select(overlayColorOverride, overlayColorState.rgb, sceneColor);
-    const overlayOutput = overlayColor.mul(overlayInk);
-    const compositedOutput = select(
-      overlayActive,
-      baseCellOutput.mul(float(1).sub(overlayInk)).add(overlayOutput),
-      baseCellOutput,
-    ).toVar();
+    const sceneInk = clamp(sceneGlyphMask.mul(scenePresence), float(0), float(1)).toVar();
 
+    // Pointer/rotor highlight colors the glyphs themselves cleanly rather than smearing flat fog
     const debugRotorOffset = debugHalfSize.x.mul(float(0.5)).toVar();
     const debugRotorRadiusX = max(debugHalfSize.x.mul(float(1.0)), debugHalfSize.y.mul(float(2.0))).toVar();
     const debugRotorRadiusY = max(debugHalfSize.y.mul(float(2.2)), debugRotorRadiusX.mul(float(0.82))).toVar();
@@ -324,14 +312,14 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
     const debugModulation = debugNoise.mul(float(0.18)).add(float(0.92)).toVar();
     const debugRotorFeed = debugLeftArc
       .add(debugRightArc)
-      .mul(float(1.35))
+      .mul(float(1.1))
       .mul(debugModulation)
       .toVar();
 
     const debugCursorRel = sourceSampleUv.sub(debugCenter).toVar();
     const debugCursorRadius = debugCursorRel.length().toVar();
     const debugVeinBand = smoothstep(float(0.035), float(0.16), sourceSignal)
-      .mul(float(1).sub(smoothstep(float(0.28), float(0.5), sourceSignal)))
+      .mul(float(1).sub(smoothstep(float(0.32), float(0.58), sourceSignal)))
       .toVar();
     const debugPopVeinBand = smoothstep(float(0.055), float(0.11), sourceSignal)
       .mul(float(1).sub(smoothstep(float(0.2), float(0.34), sourceSignal)))
@@ -382,31 +370,20 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
       .add(debugFlameNoise.mul(float(0.17)))
       .toVar();
     const debugPulseBand = smoothstep(float(0.34), float(0.88), debugEmanance)
-      .mul(exp(debugCursorRadius.mul(debugCursorRadius).mul(float(-1.65))))
+      .mul(exp(debugCursorRadius.mul(debugCursorRadius).mul(float(-1.85))))
       .mul(float(0.72).add(debugBreath.mul(float(0.28))))
       .toVar();
     const debugCursorFeed = debugPulseBand
       .mul(select(debugMode.greaterThan(float(1.5)), debugPopVeinBand, debugVeinBand))
-      .mul(select(debugMode.greaterThan(float(1.5)), float(1.35), float(0.92)))
+      .mul(select(debugMode.greaterThan(float(1.5)), float(1.35), float(0.95)))
       .toVar();
 
     const debugStochasticMode = debugMode.greaterThan(float(0.5)).toVar();
-    const debugStochasticPopMode = debugMode.greaterThan(float(1.5)).toVar();
-    const debugFeed = select(
-      debugStochasticMode,
-      debugCursorFeed,
-      debugRotorFeed,
-    )
+    const debugFeed = select(debugStochasticMode, debugCursorFeed, debugRotorFeed)
       .mul(debugEnabled)
       .toVar();
-    const debugRawSignal = float(clamp(debugFeed.mul(select(debugStochasticMode, float(0.85), float(1.1))), float(0), float(1))).toVar();
-    const debugSignal = select(
-      debugStochasticPopMode,
-      smoothstep(float(0.08), float(0.62), debugRawSignal).pow(float(0.55)),
-      debugRawSignal,
-    ).toVar();
-    
-    // Smooth interpolation across 4 colors
+    const debugSignal = float(clamp(debugFeed.mul(float(0.95)), float(0), float(1))).toVar();
+
     const t1 = clamp(debugSignal.mul(float(3.0)), float(0), float(1)).toVar();
     const t2 = clamp(debugSignal.mul(float(3.0)).sub(float(1.0)), float(0), float(1)).toVar();
     const t3 = clamp(debugSignal.mul(float(3.0)).sub(float(2.0)), float(0), float(1)).toVar();
@@ -418,65 +395,28 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
     const debugColor = select(
       debugSignal.lessThan(float(0.333)),
       color12,
-      select(debugSignal.lessThan(float(0.666)), color23, color34)
+      select(debugSignal.lessThan(float(0.666)), color23, color34),
     ).toVar();
-    const debugVeinColorBlend = clamp(debugSignal.mul(float(2.1)), float(0), float(1)).toVar();
-    const debugVeinColor = debugMid
-      .mul(float(1).sub(debugVeinColorBlend))
-      .add(debugHigh.mul(debugVeinColorBlend))
-      .toVar();
-    const debugPopT1 = clamp(debugSignal.mul(float(2.4)), float(0), float(1)).toVar();
-    const debugPopT2 = clamp(debugSignal.mul(float(2.4)).sub(float(0.7)), float(0), float(1)).toVar();
-    const debugPopT3 = clamp(debugSignal.mul(float(2.4)).sub(float(1.65)), float(0), float(1)).toVar();
-    const debugPopLow = vec3(0.0, 0.34, 0.72);
-    const debugPopCyan = vec3(0.0, 0.86, 1.0);
-    const debugPopMagenta = vec3(1.0, 0.08, 0.64);
-    const debugPopGold = vec3(1.0, 0.78, 0.12);
-    const debugPop12 = debugPopLow
-      .mul(float(1).sub(debugPopT1))
-      .add(debugPopCyan.mul(debugPopT1))
-      .toVar();
-    const debugPop23 = debugPopCyan
-      .mul(float(1).sub(debugPopT2))
-      .add(debugPopMagenta.mul(debugPopT2))
-      .toVar();
-    const debugPop34 = debugPopMagenta
-      .mul(float(1).sub(debugPopT3))
-      .add(debugPopGold.mul(debugPopT3))
-      .toVar();
-    const debugPopColor = select(
-      debugSignal.lessThan(float(0.28)),
-      debugPop12,
-      select(debugSignal.lessThan(float(0.76)), debugPop23, debugPop34),
-    )
-      .mul(float(1.35))
-      .toVar();
-    const debugResolvedColor = select(
-      debugStochasticPopMode,
-      debugPopColor,
-      select(debugStochasticMode, debugVeinColor, debugColor),
-    ).toVar();
-    const debugAlphaBase = float(smoothstep(select(debugStochasticPopMode, float(0.04), float(0.02)), select(debugStochasticPopMode, float(0.4), float(0.72)), debugSignal))
-      .mul(select(debugStochasticPopMode, float(1.0), select(debugStochasticMode, float(0.58), float(0.85))))
-      .toVar();
-    const debugPopPresence = smoothstep(float(0.02), float(0.18), debugRawSignal).mul(float(0.68)).toVar();
-    const debugAlpha = select(
-      debugStochasticPopMode,
-      max(debugAlphaBase, debugPopPresence),
-      debugAlphaBase,
-    ).toVar();
-    const contrastBaseOutput = select(
-      debugStochasticPopMode,
-      compositedOutput.mul(float(0.06)),
-      compositedOutput,
-    ).toVar();
-    const dyeBaseDimming = select(debugStochasticPopMode, float(0.96), float(0.55));
-    const finalOutput = contrastBaseOutput
-      .mul(float(1).sub(debugAlpha.mul(dyeBaseDimming)))
-      .add(debugResolvedColor.mul(debugAlpha))
-      .toVar();
 
-    return select(inBounds, finalOutput, background);
+    const dyeMix = smoothstep(float(0.05), float(0.75), debugSignal).mul(float(0.75)).toVar();
+    const tintedGlyphColor = sceneColor.mul(float(1).sub(dyeMix)).add(debugColor.mul(dyeMix)).toVar();
+
+    // Composite crisp glyphs over the exact theme canvas background
+    const baseOutput = background.mul(float(1).sub(sceneInk)).add(tintedGlyphColor.mul(sceneInk));
+    const baseCellOutput = select(
+      overlayFillBlack,
+      background,
+      select(overlayFillScene, tintedGlyphColor, baseOutput),
+    );
+    const overlayColor = select(overlayColorOverride, overlayColorState.rgb, tintedGlyphColor);
+    const overlayOutput = overlayColor.mul(overlayInk);
+    const compositedOutput = select(
+      overlayActive,
+      baseCellOutput.mul(float(1).sub(overlayInk)).add(overlayOutput),
+      baseCellOutput,
+    );
+
+    return select(inBounds, compositedOutput, background);
   })();
 
   material.opacityNode = float(1);
