@@ -3,6 +3,7 @@ import { SITE_CONFIG } from "../lib/config";
 
 const modeLabel = (mode: string) => {
   if (mode === "stochastic") return "Particles";
+  if (mode === "colony") return "Colony";
   if (mode === "contours") return "Contours";
   return mode.charAt(0).toUpperCase() + mode.slice(1);
 };
@@ -112,6 +113,7 @@ const modeLabel = (mode: string) => {
 
   const formatMode = (mode: string) => {
     if (mode === "stochastic") return "Particles";
+    if (mode === "colony") return "Colony";
     if (mode === "contours") return "Contours";
     return mode.charAt(0).toUpperCase() + mode.slice(1);
   };
@@ -222,7 +224,7 @@ const modeLabel = (mode: string) => {
 
   const selectMode = (mode: string) => {
     setMode(mode);
-    if (mode === "stochastic" || mode === "contours") stopAudio();
+    if (mode === "stochastic" || mode === "colony" || mode === "contours") stopAudio();
   };
 
   modeButtons.forEach((button) => button.addEventListener("click", () => {
@@ -244,7 +246,7 @@ const modeLabel = (mode: string) => {
         if (musicEnable.getAttribute("aria-pressed") !== "true") music?.mute();
         return;
       }
-      if (activeMode === "stochastic" || activeMode === "contours") setMode("sonogram");
+      if (activeMode === "stochastic" || activeMode === "colony" || activeMode === "contours") setMode("sonogram");
       dispatchStream(music.stream);
       setAudioSource("music");
       audioStatus.textContent = "Generated music on";
@@ -267,7 +269,7 @@ const modeLabel = (mode: string) => {
         return;
       }
       micStream = stream;
-      if (activeMode === "stochastic" || activeMode === "contours") setMode("spectrogram");
+      if (activeMode === "stochastic" || activeMode === "colony" || activeMode === "contours") setMode("spectrogram");
       dispatchStream(stream);
       setAudioSource("mic");
       audioStatus.textContent = "Microphone on";

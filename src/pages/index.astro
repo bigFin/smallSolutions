@@ -32,6 +32,7 @@ const mediaPropsFor = (slug: string) => {
 
 const modeLabel = (mode: string) => {
   if (mode === "stochastic") return "Particles";
+  if (mode === "colony") return "Colony";
   if (mode === "contours") return "Contours";
   return mode.charAt(0).toUpperCase() + mode.slice(1);
 };

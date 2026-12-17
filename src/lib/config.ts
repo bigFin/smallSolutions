@@ -11,6 +11,7 @@ export const SITE_CONFIG = {
   ],
   shaderModes: [
     "stochastic",
+    "colony",
     "contours",
     "spectrogram",
     "sonogram",

@@ -17,12 +17,13 @@
     if (!canvas) return;
 
     // Keep the graphics engine out of the initial page download.
-    const [THREE, { buildAsciiMaterial }, { uniform, float, select }, Shaders, { GpuSpectrogram }] = await Promise.all([
+    const [THREE, { buildAsciiMaterial }, { uniform, float, select }, Shaders, { GpuSpectrogram }, { ColonySimulation }] = await Promise.all([
       import("three/webgpu"),
       import("../lib/ascii-material.ts"),
       import("three/tsl"),
       import("../lib/shaders/modes"),
       import("../lib/backgrounds/spectrogram/gpu-spectrogram"),
+      import("../lib/shaders/colony"),
     ]);
 
     const renderer = new THREE.WebGPURenderer({
@@ -180,6 +181,8 @@
     const noiseQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), noiseMaterial);
     noiseScene.add(noiseQuad);
 
+    const colonySimulation = new ColonySimulation();
+
     const spectrogramBackground = new GpuSpectrogram({
       palette: SITE_CONFIG.spectrogramPalette,
       variant: "topDown",
@@ -303,6 +306,41 @@
       impulseStartUniform,
     });
 
+    const colonyMaterial = buildAsciiMaterial({
+      atlasTexture,
+      glyphTexture: colonySimulation.texture,
+      colorTexture: colonySimulation.texture,
+      sourceTexture: colonySimulation.texture,
+      gradientTexture,
+      gradientRowCount: 1,
+      useRampDither: true,
+      useGradientSignal: true,
+      invertGradient: false,
+      glyphRampIndices: [0, 1, 2, 5, 29, 63],
+      viewportSizeUniform,
+      gridSizeUniform,
+      gridOriginUniform,
+      gridDisplaySizeUniform,
+      displayCellSizeUniform,
+      atlasSizeUniform,
+      tileSizeUniform,
+      atlasColsUniform,
+      gradientIndexUniform,
+      debugTimeUniform,
+      emailDyeDebugEnabledUniform,
+      emailDyeDebugModeUniform,
+      overlayEnabledUniform,
+      emailDyeDebugCenterUniform,
+      emailDyeDebugHalfSizeUniform,
+      emailDyeColorLowUniform,
+      emailDyeColorMidUniform,
+      emailDyeColorHighUniform,
+      emailDyeColorPeakUniform,
+      backgroundColorUniform,
+      impulseOriginUniform,
+      impulseStartUniform,
+    });
+
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     scene.add(quad);
 
@@ -324,6 +362,7 @@
       if (!detail) return;
       impulseOriginUniform.value.set(detail.x, detail.y);
       impulseStartUniform.value = debugTimeUniform.value;
+      colonySimulation.triggerBurst(detail.x, detail.y);
     }) as EventListener);
 
     window.addEventListener("deviceorientation", (e) => {
@@ -345,7 +384,7 @@
       currentMouseX += (targetMouseX - currentMouseX) * inputEase;
       currentMouseY += (targetMouseY - currentMouseY) * inputEase;
       emailDyeDebugCenterUniform.value.set(currentMouseX, currentMouseY);
-      emailDyeDebugEnabledUniform.value = activeMode === "spectrogram" || activeMode === "sonogram" ? 0 : 1;
+      emailDyeDebugEnabledUniform.value = activeMode === "spectrogram" || activeMode === "sonogram" || activeMode === "colony" ? 0 : 1;
       emailDyeDebugModeUniform.value = activeMode === "stochastic-plus" ? 2 : activeMode === "stochastic" ? 1 : 0;
       const shaderMouseY = activeMode === "stochastic" || activeMode === "stochastic-plus" ? 1.0 - currentMouseY : currentMouseY;
       mousePosUniform.value.set(currentMouseX, shaderMouseY);
@@ -354,6 +393,9 @@
         spectrogramBackground.update(time);
       } else if (activeMode === "sonogram") {
         sonogramBackground.update(time);
+      } else if (activeMode === "colony") {
+        quad.material = colonyMaterial;
+        colonySimulation.update(renderer, currentMouseX, currentMouseY);
       } else {
         quad.material = material;
         renderer.setRenderTarget(noiseTarget);
