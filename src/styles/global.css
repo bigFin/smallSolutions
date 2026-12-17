@@ -1846,16 +1846,57 @@ body.zen-mode .skip-link {
 
 body.zen-mode .shader-controls {
   position: fixed;
-  bottom: 0;
+  bottom: 1rem;
   left: 50%;
   transform: translateX(-50%);
-  width: min(100% - 1.5rem, 960px);
-  max-height: 65dvh;
+  width: min(calc(100% - 1.5rem), 1060px);
+  max-height: 45dvh;
+  padding: 0.5rem 0.75rem;
   overflow-y: auto;
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--border-strong);
-  border-bottom: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-radius: var(--radius-md);
   box-shadow: var(--frame-shadow);
+}
+
+body.zen-mode .shader-controls__summary,
+body.zen-mode .shader-controls__body > p,
+body.zen-mode .shader-controls__hint,
+body.zen-mode .shader-controls legend,
+body.zen-mode #visuals-toggle,
+body.zen-mode #visuals-status,
+body.zen-mode #audio-status,
+body.zen-mode #motion-status {
+  display: none;
+}
+
+body.zen-mode .shader-controls__body {
+  padding: 0;
+  border-top: 0;
+}
+
+body.zen-mode .shader-controls__grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.85rem;
+  margin: 0;
+}
+
+body.zen-mode .shader-controls__group {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+body.zen-mode .shader-controls .status-button {
+  min-height: 2rem;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
 }
 
 /* Responsive */

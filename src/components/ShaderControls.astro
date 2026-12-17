@@ -108,8 +108,19 @@ const modeLabel = (mode: string) => {
 
   let enabled = false;
   let ready = false;
-  let activeMode = panel.dataset.defaultMode || "stochastic";
+  const persistableModes = new Set(["stochastic", "colony", "contours"]);
+  let initialMode = panel.dataset.defaultMode || "stochastic";
+  try {
+    const saved = sessionStorage.getItem("shader-mode");
+    if (saved && persistableModes.has(saved)) initialMode = saved;
+  } catch {}
+  let activeMode = initialMode;
+  const speciesLabels: Record<string, string> = { coral: "Coral", labyrinth: "Labyrinth", mitosis: "Mitosis", lichen: "Lichen" };
   let colonySpecies = "Coral";
+  try {
+    const savedSpecies = sessionStorage.getItem("colony-species");
+    if (savedSpecies && speciesLabels[savedSpecies]) colonySpecies = speciesLabels[savedSpecies];
+  } catch {}
   let activeAudio: "off" | "music" | "mic" = "off";
   let music: ReturnType<typeof createGenerativeMusic> | undefined;
   let micStream: MediaStream | undefined;
@@ -192,6 +203,9 @@ const modeLabel = (mode: string) => {
 
   const setMode = (mode: string) => {
     activeMode = mode;
+    if (persistableModes.has(mode)) {
+      try { sessionStorage.setItem("shader-mode", mode); } catch {}
+    }
     modeButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
     syncReadouts();
     window.dispatchEvent(new CustomEvent("background-mode-change", { detail: mode }));
@@ -322,9 +336,34 @@ const modeLabel = (mode: string) => {
 
   zenToggle.addEventListener("click", () => setZen(!document.body.classList.contains("zen-mode")));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && document.body.classList.contains("zen-mode")) {
+    if (!document.body.classList.contains("zen-mode")) return;
+    if (document.querySelector("dialog[open]")) return;
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+    if (event.key === "Escape") {
       setZen(false);
       zenToggle.focus();
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (key >= "1" && key <= String(modeButtons.length)) {
+      const target = modeButtons[Number(key) - 1]?.dataset.mode;
+      if (target) {
+        event.preventDefault();
+        selectMode(target);
+      }
+    } else if (key === "r") {
+      event.preventDefault();
+      reseedColony();
+    } else if (key === "t") {
+      event.preventDefault();
+      const themeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-theme-target]")];
+      const currentIdx = themeButtons.findIndex((b) => b.getAttribute("aria-pressed") === "true");
+      if (themeButtons.length > 0) {
+        themeButtons[(currentIdx + 1) % themeButtons.length]?.click();
+      }
     }
   });
   panel.addEventListener("toggle", () => {
@@ -340,6 +379,7 @@ const modeLabel = (mode: string) => {
   });
 
   const startDefaultBackground = () => {
+    modeButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === activeMode)));
     let savedPreference: string | null = null;
     try { savedPreference = localStorage.getItem("background-enabled"); } catch {}
     if (!motionPreference.matches && savedPreference !== "false") {

@@ -114,7 +114,12 @@
       if (lowerMode === "syntheticspectrogram") return "syntheticSpectrogram";
       return lowerMode;
     };
-    const initialMode = SITE_CONFIG.defaultShaderMode;
+    let savedSessionMode: string | null = null;
+    try { savedSessionMode = sessionStorage.getItem("shader-mode"); } catch {}
+    const allowedVisualModes = new Set(["stochastic", "colony", "contours"]);
+    const initialMode = savedSessionMode && allowedVisualModes.has(savedSessionMode)
+      ? savedSessionMode
+      : SITE_CONFIG.defaultShaderMode;
     const modeMap: Record<string, number> = {
       smoke: 0,
       warp: 1,
@@ -182,6 +187,13 @@
     noiseScene.add(noiseQuad);
 
     const colonySimulation = new ColonySimulation();
+    try {
+      const savedSpecies = sessionStorage.getItem("colony-species");
+      if (savedSpecies) {
+        const restored = colonySimulation.selectSpecies(savedSpecies);
+        window.dispatchEvent(new CustomEvent("colony-species-change", { detail: restored.name }));
+      }
+    } catch {}
 
     const spectrogramBackground = new GpuSpectrogram({
       palette: SITE_CONFIG.spectrogramPalette,
@@ -373,6 +385,7 @@
 
     window.addEventListener("colony-reseed", ((event: CustomEvent<string | undefined>) => {
       const species = colonySimulation.selectSpecies(event.detail);
+      try { sessionStorage.setItem("colony-species", species.id); } catch {}
       window.dispatchEvent(new CustomEvent("colony-species-change", { detail: species.name }));
     }) as EventListener);
 
