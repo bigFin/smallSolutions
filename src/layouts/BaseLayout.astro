@@ -2,6 +2,7 @@
 import NavLink from "../components/NavLink.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import AsciiBackground from "../components/AsciiBackground.astro";
+import AsciiSpruce from "../components/AsciiSpruce.astro";
 import ShaderControls from "../components/ShaderControls.astro";
 import { SITE_CONFIG } from "../lib/config";
 import gallantFont from "../assets/fonts/gallant.woff2?url";
@@ -69,9 +70,12 @@ const homeHref = baseUrl;
         </main>
 
         <footer class="site-footer">
-          <div class="site-footer__identity">
-            <p class="site-footer__mark">Finlay Small</p>
-            <p class="site-footer__location">Meaford, Ontario</p>
+          <div class="site-footer__left">
+            <AsciiSpruce />
+            <div class="site-footer__identity">
+              <p class="site-footer__mark">Finlay Small</p>
+              <p class="site-footer__location">Meaford, Ontario</p>
+            </div>
           </div>
           <div class="footer-links">
             <a href="https://github.com/bigFin">GitHub</a>

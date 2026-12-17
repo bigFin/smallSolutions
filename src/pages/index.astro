@@ -72,8 +72,9 @@ const modeLabel = (mode: string) => {
           <span class="hero-scope__title">Live ASCII field</span>
           <span class="hero-scope__readout" data-scope-readout>Particles</span>
         </div>
-        <div class="hero-scope__viewport">
+        <div class="hero-scope__viewport" data-scope-viewport>
           <div class="hero-scope__reticle" aria-hidden="true"></div>
+          <span class="hero-scope__whisper" aria-hidden="true">click to ripple</span>
           <div class="hero-scope__paused">
             <p>Background visuals are paused.</p>
             <button type="button" class="scope-chip" data-scope-enable>Enable visuals</button>
@@ -187,3 +188,14 @@ const modeLabel = (mode: string) => {
     <PublicationsList compact />
   </section>
 </BaseLayout>
+
+<script>
+  const viewport = document.querySelector<HTMLElement>("[data-scope-viewport]");
+  viewport?.addEventListener("pointerdown", (event) => {
+    if ((event.target as HTMLElement)?.closest("button")) return;
+    if (document.documentElement.dataset.backgroundEnabled !== "true") return;
+    const x = event.clientX / Math.max(window.innerWidth, 1);
+    const y = event.clientY / Math.max(window.innerHeight, 1);
+    window.dispatchEvent(new CustomEvent("ascii-impulse", { detail: { x, y } }));
+  });
+</script>

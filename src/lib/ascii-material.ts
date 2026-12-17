@@ -47,6 +47,8 @@ export type AsciiMaterialOptions = {
   emailDyeColorHighUniform: any;
   emailDyeColorPeakUniform: any;
   backgroundColorUniform: any;
+  impulseOriginUniform: any;
+  impulseStartUniform: any;
 };
 
 export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMaterial {
@@ -81,6 +83,8 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
     emailDyeColorHighUniform: debugHigh,
     emailDyeColorPeakUniform: debugPeak,
     backgroundColorUniform: background,
+    impulseOriginUniform: impulseOrigin,
+    impulseStartUniform: impulseStart,
   } = opts;
 
   const gradientRowCount = float(Math.max(1, gradientRowCountValue));
@@ -173,7 +177,26 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
       .add(sourceState.b.mul(0.0722))
       .toVar();
     const sourceDensity = max(max(sourceState.r, sourceState.g), sourceState.b).toVar();
-    const sourceSignal = (useGradientSignal ? sourceDensity : sourceLuma).toVar();
+    // Expanding concentric ASCII ripple when clicking inside the live scope
+    const impulseElapsed = debugTimeUniform.sub(impulseStart).toVar();
+    const impulseActive = impulseStart.greaterThan(float(0))
+      .and(impulseElapsed.greaterThanEqual(float(0)))
+      .and(impulseElapsed.lessThan(float(2.2)));
+    const aspectRatio = viewportSizeUniform.x.div(max(viewportSizeUniform.y, float(1)));
+    const impulseDelta = vec2(
+      screenUv.x.sub(impulseOrigin.x).mul(aspectRatio),
+      screenUv.y.sub(impulseOrigin.y),
+    );
+    const impulseDist = impulseDelta.length().toVar();
+    const waveRadius = impulseElapsed.mul(float(0.68)).toVar();
+    const ringDiff = impulseDist.sub(waveRadius).toVar();
+    const ringEnvelope = exp(ringDiff.mul(ringDiff).mul(float(-150.0)))
+      .mul(exp(impulseElapsed.mul(float(-1.45))))
+      .toVar();
+    const rippleBoost = select(impulseActive, ringEnvelope, float(0)).toVar();
+
+    const baseSignal = (useGradientSignal ? sourceDensity : sourceLuma).toVar();
+    const sourceSignal = clamp(baseSignal.add(rippleBoost.mul(float(0.72))), float(0), float(1)).toVar();
     const overlayGlyphState = texture(glyphTexture, cellSampleUv);
     const overlayColorState = texture(colorTexture, cellSampleUv);
     const overlayGlyphIndex = floor(overlayGlyphState.r.mul(float(255)).add(float(0.5)));
@@ -399,7 +422,9 @@ export function buildAsciiMaterial(opts: AsciiMaterialOptions): MeshBasicNodeMat
     ).toVar();
 
     const dyeMix = smoothstep(float(0.05), float(0.75), debugSignal).mul(float(0.75)).toVar();
-    const tintedGlyphColor = sceneColor.mul(float(1).sub(dyeMix)).add(debugColor.mul(dyeMix)).toVar();
+    const dyeTinted = sceneColor.mul(float(1).sub(dyeMix)).add(debugColor.mul(dyeMix)).toVar();
+    const rippleColorMix = clamp(rippleBoost.mul(float(1.15)), float(0), float(1)).toVar();
+    const tintedGlyphColor = dyeTinted.mul(float(1).sub(rippleColorMix)).add(debugPeak.mul(rippleColorMix)).toVar();
 
     // Composite crisp glyphs over the exact theme canvas background
     const baseOutput = background.mul(float(1).sub(sceneInk)).add(tintedGlyphColor.mul(sceneInk));

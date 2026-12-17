@@ -1,9 +1,12 @@
 export const SITE_CONFIG = {
-  defaultTheme: "everforest-light",
+  defaultTheme: "osaka-jade",
   defaultShaderMode: "stochastic",
   fallbackShaderMode: "stochastic",
   themes: [
+    "osaka-jade",
+    "kanagawa",
     "everforest-dark",
+    "rose-vellum",
     "everforest-light",
   ],
   shaderModes: [

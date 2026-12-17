@@ -1,13 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <rect x="1" y="1" width="30" height="30" rx="4" fill="#232a2e" stroke="#51605c" stroke-width="2"/>
-  <!-- 2x3 Braille-grid "s" / botanical stipple motif in Everforest Dark Hard sage & aqua -->
-  <rect x="8" y="8" width="4" height="4" rx="0.75" fill="#51605c"/>
-  <rect x="14" y="8" width="4" height="4" rx="0.75" fill="#a7c080"/>
-  <rect x="20" y="8" width="4" height="4" rx="0.75" fill="#a7c080"/>
-  <rect x="8" y="14" width="4" height="4" rx="0.75" fill="#83c092"/>
-  <rect x="14" y="14" width="4" height="4" rx="0.75" fill="#a7c080"/>
-  <rect x="20" y="14" width="4" height="4" rx="0.75" fill="#51605c"/>
-  <rect x="8" y="20" width="4" height="4" rx="0.75" fill="#a7c080"/>
-  <rect x="14" y="20" width="4" height="4" rx="0.75" fill="#dbbc7f"/>
-  <rect x="20" y="20" width="4" height="4" rx="0.75" fill="#83c092"/>
+  <rect x="1" y="1" width="30" height="30" rx="4" fill="#111c18" stroke="#3f574a" stroke-width="2"/>
+  <rect x="8" y="8" width="4" height="4" rx="0.75" fill="#3f574a"/>
+  <rect x="14" y="8" width="4" height="4" rx="0.75" fill="#8ab994"/>
+  <rect x="20" y="8" width="4" height="4" rx="0.75" fill="#8ab994"/>
+  <rect x="8" y="14" width="4" height="4" rx="0.75" fill="#a2af87"/>
+  <rect x="14" y="14" width="4" height="4" rx="0.75" fill="#8ab994"/>
+  <rect x="20" y="14" width="4" height="4" rx="0.75" fill="#3f574a"/>
+  <rect x="8" y="20" width="4" height="4" rx="0.75" fill="#8ab994"/>
+  <rect x="14" y="20" width="4" height="4" rx="0.75" fill="#d5bb84"/>
+  <rect x="20" y="20" width="4" height="4" rx="0.75" fill="#a2af87"/>
 </svg>

@@ -227,8 +227,10 @@
     const emailDyeColorMidUniform = uniform(new THREE.Vector3(0, 0, 0));
     const emailDyeColorHighUniform = uniform(new THREE.Vector3(0, 0, 0));
     const emailDyeColorPeakUniform = uniform(new THREE.Vector3(0, 0, 0));
-    const bgColor = new THREE.Color("#ede3c8");
+    const bgColor = new THREE.Color("#0e1815");
     const backgroundColorUniform = uniform(new THREE.Vector3(bgColor.r, bgColor.g, bgColor.b));
+    const impulseOriginUniform = uniform(new THREE.Vector2(0.72, 0.3));
+    const impulseStartUniform = uniform(float(-10));
 
     const updateThemeAssets = (themeId: string) => {
       const config = getTheme(themeId);
@@ -297,6 +299,8 @@
       emailDyeColorHighUniform,
       emailDyeColorPeakUniform,
       backgroundColorUniform,
+      impulseOriginUniform,
+      impulseStartUniform,
     });
 
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
@@ -314,6 +318,13 @@
       targetMouseX = e.clientX / window.innerWidth;
       targetMouseY = 1.0 - (e.clientY / window.innerHeight);
     });
+
+    window.addEventListener("ascii-impulse", ((event: CustomEvent<{ x: number; y: number }>) => {
+      const detail = event.detail;
+      if (!detail) return;
+      impulseOriginUniform.value.set(detail.x, detail.y);
+      impulseStartUniform.value = debugTimeUniform.value;
+    }) as EventListener);
 
     window.addEventListener("deviceorientation", (e) => {
       if (e.beta == null && e.gamma == null) return;
@@ -373,7 +384,7 @@
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         if (mutation.attributeName === "data-theme") {
-          const theme = document.documentElement.dataset.theme || "everforest-light";
+          const theme = document.documentElement.dataset.theme || SITE_CONFIG.defaultTheme;
           updateThemeAssets(theme);
         }
       }
