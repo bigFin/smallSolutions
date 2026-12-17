@@ -1,0 +1,51 @@
+---
+const repositories = [
+  {
+    name: "runepaper",
+    lang: "Rust",
+    year: "2026",
+    summary: "Native Wayland desktop app for managing animated shader wallpapers and screensavers.",
+    href: "https://github.com/bigFin/runepaper",
+  },
+  {
+    name: "windows-95-3d-pipes",
+    lang: "GLSL / Python",
+    year: "2026",
+    summary: "Independent GLSL recreation of the classic 3D Pipes screensaver, targeting Windows 95 OSR2.",
+    href: "https://github.com/bigFin/windows-95-3d-pipes",
+  },
+  {
+    name: "reignite",
+    lang: "Rust",
+    year: "2026",
+    summary: "Experimental opt-in recovery for interrupted coding-agent sessions on Linux.",
+    href: "https://github.com/bigFin/reignite",
+  },
+  {
+    name: "hermes-meeting",
+    lang: "Python",
+    year: "2026",
+    summary: "Meeting companion with multi-speaker diarization and knowledge-grounded notes.",
+    href: "https://github.com/bigFin/hermes-meeting",
+  },
+  {
+    name: "nix-python",
+    lang: "Nix",
+    year: "2026",
+    summary: "Reproducible Python development environments and container builds without Poetry or Conda.",
+    href: "https://github.com/bigFin/nix-python",
+  },
+];
+---
+
+<ul class="repo-grid">
+  {repositories.map((repo) => (
+    <li class="repo-card">
+      <div class="repo-card__top">
+        <a class="repo-card__name" href={repo.href}>{repo.name}</a>
+        <span class="repo-card__lang">{repo.lang}</span>
+      </div>
+      <p class="repo-card__summary">{repo.summary}</p>
+    </li>
+  ))}
+</ul>

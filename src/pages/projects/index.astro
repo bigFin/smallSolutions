@@ -1,6 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import SectionCard from "../../components/SectionCard.astro";
+import GitHubShelf from "../../components/GitHubShelf.astro";
 import PublicationsList from "../../components/PublicationsList.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 
@@ -29,8 +30,8 @@ const mediaPropsFor = (slug: string) => {
     <div class="section-heading">
       <h1>Projects</h1>
       <p class="section-copy">
-        A mix of things I’ve built over the last decade—custom circuit boards,
-        plant chambers, an analytical lab, and the sensing platform I run now.
+        Longer write-ups on hardware, labs, and production systems I’ve built,
+        followed by recent software and graphics work from GitHub.
       </p>
     </div>
     <div class="project-showcase">
@@ -76,6 +77,14 @@ const mediaPropsFor = (slug: string) => {
         />
       )}
     </div>
+  </section>
+
+  <section class="content-section" id="code" aria-labelledby="code-heading">
+    <div class="section-heading section-heading--row">
+      <h2 id="code-heading">Recent on GitHub</h2>
+      <a class="section-heading__link" href="https://github.com/bigFin">All repositories</a>
+    </div>
+    <GitHubShelf />
   </section>
 
   <section class="content-section" id="publications" aria-labelledby="publications-heading">

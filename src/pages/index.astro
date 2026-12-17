@@ -1,6 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import SectionCard from "../components/SectionCard.astro";
+import GitHubShelf from "../components/GitHubShelf.astro";
 import PublicationsList from "../components/PublicationsList.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { SITE_CONFIG } from "../lib/config";
@@ -41,22 +42,22 @@ const modeLabel = (mode: string) => {
     <div class="hero-panel__copy">
       <h1 id="intro-heading">Hi, I’m Finlay.</h1>
       <p class="hero-copy">
-        I build hardware, software, and the messy glue between them. I started
-        out in plant science at Guelph and ended up teaching myself electronics,
-        Linux, and data engineering because running good experiments usually
-        meant building my own tools.
+        I build hardware, software, and whatever sits in between. I started out
+        in plant science at Guelph and ended up teaching myself electronics,
+        Linux, and systems programming because good experiments usually meant
+        building my own tools.
       </p>
       <p class="hero-note">
         Right now I’m technical co-founder at
         <a href={`${baseUrl}projects/avenue-intelligence/`}>Avenue Intelligence</a>,
         where I design, build, and run a fleet of low-power pedestrian sensors
-        and the analytics platform behind them across Canada and the US.
+        and the analytics stack behind them across Canada and the US.
       </p>
       <p class="hero-note">
-        I live in Meaford, Ontario, and work remotely. I’m open to staff-level
-        systems or production engineering roles and consulting—whether that’s
-        low-power hardware and bioreactors, analytics infrastructure, or
-        practical AI tooling.
+        I live in Meaford, Ontario. Outside of Avenue, I’m usually digging into
+        particle simulation and world models, graphics and shaders, Linux
+        desktop tooling, Nix, or agent infrastructure. Always happy to talk
+        shop or compare notes—feel free to say hi.
       </p>
       <div class="hero-actions">
         <a class="action-button action-button--primary" href="mailto:fsmall90@gmail.com">Get in touch</a>
@@ -97,15 +98,15 @@ const modeLabel = (mode: string) => {
       <dl class="field-ledger">
         <div class="field-ledger__row">
           <dt>Based</dt>
-          <dd>Meaford, Ontario (remote)</dd>
+          <dd>Meaford, Ontario</dd>
         </div>
         <div class="field-ledger__row">
           <dt>Day job</dt>
           <dd>Co-founder, Avenue Intelligence</dd>
         </div>
         <div class="field-ledger__row">
-          <dt>Into</dt>
-          <dd>Hardware, plant science, NixOS, analytics, AI</dd>
+          <dt>Exploring</dt>
+          <dd>Simulation, graphics, Rust, Nix, AI tooling</dd>
         </div>
       </dl>
     </aside>
@@ -148,6 +149,14 @@ const modeLabel = (mode: string) => {
         ))}
       </div>
     </div>
+  </section>
+
+  <section class="content-section" id="code" aria-labelledby="code-heading">
+    <div class="section-heading section-heading--row">
+      <h2 id="code-heading">Recent on GitHub</h2>
+      <a class="section-heading__link" href="https://github.com/bigFin">All repositories</a>
+    </div>
+    <GitHubShelf />
   </section>
 
   <section class="content-section" aria-labelledby="writing-heading">
