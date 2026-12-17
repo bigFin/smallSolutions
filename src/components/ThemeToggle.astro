@@ -32,6 +32,7 @@ const defaultTheme = THEMES[SITE_CONFIG.defaultTheme] ?? activeThemes[0];
         class="theme-option"
         data-theme-target={theme.id}
         data-theme-name={theme.name}
+        data-theme-bg={theme.canvasBg}
         data-theme-swatches={theme.swatches.join(",")}
         aria-pressed={theme.id === SITE_CONFIG.defaultTheme}
       >
@@ -70,6 +71,10 @@ const defaultTheme = THEMES[SITE_CONFIG.defaultTheme] ?? activeThemes[0];
     });
     if (match && activeName) {
       activeName.textContent = match.dataset.themeName || resolvedId;
+    }
+    const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColorMeta && match?.dataset.themeBg) {
+      themeColorMeta.content = match.dataset.themeBg;
     }
     if (match && activeSwatches) {
       const hexes = (match.dataset.themeSwatches || "").split(",").filter(Boolean);

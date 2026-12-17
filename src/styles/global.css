@@ -1981,6 +1981,21 @@ body.zen-mode .shader-controls {
   .project-image-link {
     padding: 0.65rem;
   }
+
+  dialog.command-palette {
+    margin-top: 6vh;
+    max-height: 82dvh;
+  }
+
+  .command-palette__item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.2rem 0.6rem;
+  }
+
+  .command-palette__group {
+    grid-column: 1 / -1;
+    font-size: 0.72rem;
+  }
 }
 
 @media (max-width: 380px) {

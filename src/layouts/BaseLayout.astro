@@ -25,6 +25,8 @@ const baseUrl = import.meta.env.BASE_URL.endsWith("/")
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const currentPath = Astro.url.pathname.replace(basePath, "").replace(/\/$/, "") || "/";
 const homeHref = baseUrl;
+const canonicalUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site).toString() : undefined;
+const ogImageUrl = Astro.site ? new URL(`${baseUrl}og-card.png`, Astro.site).toString() : `${baseUrl}og-card.png`;
 ---
 
 <!doctype html>
@@ -34,10 +36,20 @@ const homeHref = baseUrl;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="theme-color" content="#0e1815" />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
     <meta property="og:site_name" content="smallSolutions" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
     <link rel="icon" type="image/svg+xml" href={`${baseUrl}favicon.svg`} />
     <link rel="preload" href={gallantFont} as="font" type="font/woff2" crossorigin="anonymous" />
     <link rel="preload" href={plexBodyFont} as="font" type="font/woff2" crossorigin="anonymous" />
