@@ -1,6 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import SectionCard from "../components/SectionCard.astro";
+import PublicationsList from "../components/PublicationsList.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { SITE_CONFIG } from "../lib/config";
 
@@ -167,5 +168,13 @@ const modeLabel = (mode: string) => {
         />
       ))}
     </div>
+  </section>
+
+  <section class="content-section" id="publications" aria-labelledby="publications-heading">
+    <div class="section-heading section-heading--row">
+      <h2 id="publications-heading">Publications</h2>
+      <a class="section-heading__link" href={`${baseUrl}projects/#publications`}>Details</a>
+    </div>
+    <PublicationsList compact />
   </section>
 </BaseLayout>

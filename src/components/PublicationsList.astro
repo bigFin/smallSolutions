@@ -1,0 +1,42 @@
+---
+interface Props {
+  compact?: boolean;
+}
+
+const { compact = false } = Astro.props;
+
+const publications = [
+  {
+    year: "2023",
+    title: "Assessment of four biological control agents on the suppression of Fusarium proliferatum on vegetative cannabis plants in a soilless system",
+    authors: "Nesbitt, J., Habash, M., Small, F., & Zheng, Y.",
+    venue: "Acta Horticulturae",
+    href: "https://doi.org/10.17660/ActaHortic.2023.1377.102",
+    role: "Contributed plant material, advice, and setup support for the growth trials.",
+  },
+  {
+    year: "2021",
+    title: "Comparative analysis of machine learning and evolutionary optimization algorithms for precision micropropagation of Cannabis sativa",
+    authors: "Pepe, M., Hesami, M., Small, F., & Jones, A. M. P.",
+    venue: "Frontiers in Plant Science",
+    href: "https://doi.org/10.3389/fpls.2021.757869",
+    role: "Built the programmable LED lighting setup (Prismatic) for the experiments and contributed to the manuscript.",
+  },
+];
+---
+
+<ul class:list={["publication-list", { "publication-list--compact": compact }]}>
+  {publications.map((pub) => (
+    <li class="publication-item">
+      <span class="publication-item__year">{pub.year}</span>
+      <div class="publication-item__body">
+        <a class="publication-item__title" href={pub.href}>{pub.title}</a>
+        <p class="publication-item__citation">
+          {pub.authors} <em>{pub.venue}</em>
+        </p>
+        {!compact && <p class="publication-item__role">{pub.role}</p>}
+      </div>
+      <a class="action-button action-button--compact publication-item__doi" href={pub.href}>DOI</a>
+    </li>
+  ))}
+</ul>
