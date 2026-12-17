@@ -365,6 +365,38 @@
       colonySimulation.triggerBurst(detail.x, detail.y);
     }) as EventListener);
 
+    window.addEventListener("colony-paint", ((event: CustomEvent<{ x: number; y: number }>) => {
+      const detail = event.detail;
+      if (!detail) return;
+      colonySimulation.paintStroke(detail.x, detail.y);
+    }) as EventListener);
+
+    window.addEventListener("colony-reseed", ((event: CustomEvent<string | undefined>) => {
+      const species = colonySimulation.selectSpecies(event.detail);
+      window.dispatchEvent(new CustomEvent("colony-species-change", { detail: species.name }));
+    }) as EventListener);
+
+    // Paint living colony strokes while dragging across the canvas in Zen mode
+    let zenDragging = false;
+    window.addEventListener("pointerdown", (e) => {
+      if (!document.body.classList.contains("zen-mode")) return;
+      if ((e.target as HTMLElement)?.closest(".shader-controls")) return;
+      zenDragging = true;
+      const x = e.clientX / Math.max(window.innerWidth, 1);
+      const y = e.clientY / Math.max(window.innerHeight, 1);
+      impulseOriginUniform.value.set(x, y);
+      impulseStartUniform.value = debugTimeUniform.value;
+      colonySimulation.triggerBurst(x, y);
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!zenDragging) return;
+      const x = e.clientX / Math.max(window.innerWidth, 1);
+      const y = e.clientY / Math.max(window.innerHeight, 1);
+      colonySimulation.paintStroke(x, y);
+    });
+    window.addEventListener("pointerup", () => { zenDragging = false; });
+    window.addEventListener("pointercancel", () => { zenDragging = false; });
+
     window.addEventListener("deviceorientation", (e) => {
       if (e.beta == null && e.gamma == null) return;
 

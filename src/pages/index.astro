@@ -71,7 +71,10 @@ const modeLabel = (mode: string) => {
       <div class="hero-scope">
         <div class="hero-scope__bar">
           <span class="hero-scope__title">Live ASCII field</span>
-          <span class="hero-scope__readout" data-scope-readout>Particles</span>
+          <div class="hero-scope__bar-right">
+            <span class="hero-scope__readout" data-scope-readout>Particles</span>
+            <button type="button" class="scope-reseed" data-scope-reseed hidden>Reseed</button>
+          </div>
         </div>
         <div class="hero-scope__viewport" data-scope-viewport>
           <div class="hero-scope__reticle" aria-hidden="true"></div>
@@ -192,11 +195,24 @@ const modeLabel = (mode: string) => {
 
 <script>
   const viewport = document.querySelector<HTMLElement>("[data-scope-viewport]");
+  let scopePainting = false;
+
   viewport?.addEventListener("pointerdown", (event) => {
     if ((event.target as HTMLElement)?.closest("button")) return;
     if (document.documentElement.dataset.backgroundEnabled !== "true") return;
+    scopePainting = true;
     const x = event.clientX / Math.max(window.innerWidth, 1);
     const y = event.clientY / Math.max(window.innerHeight, 1);
     window.dispatchEvent(new CustomEvent("ascii-impulse", { detail: { x, y } }));
   });
+
+  viewport?.addEventListener("pointermove", (event) => {
+    if (!scopePainting) return;
+    const x = event.clientX / Math.max(window.innerWidth, 1);
+    const y = event.clientY / Math.max(window.innerHeight, 1);
+    window.dispatchEvent(new CustomEvent("colony-paint", { detail: { x, y } }));
+  });
+
+  window.addEventListener("pointerup", () => { scopePainting = false; });
+  window.addEventListener("pointercancel", () => { scopePainting = false; });
 </script>

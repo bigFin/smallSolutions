@@ -49,6 +49,7 @@ const modeLabel = (mode: string) => {
           <span class="shader-status" id="audio-status" role="status">Audio off</span>
         </fieldset>
         <div class="shader-controls__row">
+          <button class="status-button" id="colony-reseed" type="button" hidden>Reseed colony</button>
           <button class="status-button" id="zen-toggle" type="button" aria-pressed="false" disabled>View visuals only</button>
           <button class="status-button" id="fullscreen-toggle" type="button" hidden>Fullscreen</button>
           <button class="status-button" id="motion-enable" type="button" hidden>Enable device tilt</button>
@@ -95,6 +96,8 @@ const modeLabel = (mode: string) => {
   const scopeModeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-scope-mode]")];
   const scopeEnableButton = document.querySelector<HTMLButtonElement>("[data-scope-enable]");
   const scopeReadout = document.querySelector<HTMLElement>("[data-scope-readout]");
+  const scopeReseedButton = document.querySelector<HTMLButtonElement>("[data-scope-reseed]");
+  const colonyReseedButton = document.querySelector<HTMLButtonElement>("#colony-reseed");
   const audioWindow = window as Window & { __spectrogramAudioStream?: MediaStream };
   const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const motionEnable = document.querySelector<HTMLButtonElement>("#motion-enable")!;
@@ -106,6 +109,7 @@ const modeLabel = (mode: string) => {
   let enabled = false;
   let ready = false;
   let activeMode = panel.dataset.defaultMode || "stochastic";
+  let colonySpecies = "Coral";
   let activeAudio: "off" | "music" | "mic" = "off";
   let music: ReturnType<typeof createGenerativeMusic> | undefined;
   let micStream: MediaStream | undefined;
@@ -113,7 +117,7 @@ const modeLabel = (mode: string) => {
 
   const formatMode = (mode: string) => {
     if (mode === "stochastic") return "Particles";
-    if (mode === "colony") return "Colony";
+    if (mode === "colony") return `Colony / ${colonySpecies}`;
     if (mode === "contours") return "Contours";
     return mode.charAt(0).toUpperCase() + mode.slice(1);
   };
@@ -121,12 +125,15 @@ const modeLabel = (mode: string) => {
   const syncReadouts = () => {
     const modeName = formatMode(activeMode);
     const soundLabel = activeAudio === "music" ? "Music on" : activeAudio === "mic" ? "Mic on" : "Sound off";
+    const isColonyReady = enabled && ready && activeMode === "colony";
     if (summaryReadout) {
       summaryReadout.textContent = enabled ? `${modeName} / ${soundLabel}` : "Visuals paused";
     }
     if (scopeReadout) {
       scopeReadout.textContent = enabled ? (ready ? modeName : "Starting shader…") : "Paused";
     }
+    if (scopeReseedButton) scopeReseedButton.hidden = !isColonyReady;
+    if (colonyReseedButton) colonyReseedButton.hidden = !isColonyReady;
     scopeModeButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.scopeMode === activeMode));
       button.disabled = !enabled || !ready;
@@ -277,6 +284,41 @@ const modeLabel = (mode: string) => {
       if (request === audioRequest) audioError(error);
     }
   });
+
+  const reseedColony = (speciesId?: string) => {
+    if (!enabled) setEnabled(true, true);
+    if (activeMode !== "colony") selectMode("colony");
+    window.dispatchEvent(new CustomEvent("colony-reseed", { detail: speciesId }));
+  };
+
+  scopeReseedButton?.addEventListener("click", () => reseedColony());
+  colonyReseedButton?.addEventListener("click", () => reseedColony());
+  window.addEventListener("colony-species-change", ((event: CustomEvent<string>) => {
+    if (event.detail) {
+      colonySpecies = event.detail;
+      syncReadouts();
+    }
+  }) as EventListener);
+
+  window.addEventListener("site-command", ((event: CustomEvent<{ type: string; value?: string }>) => {
+    const cmd = event.detail;
+    if (!cmd) return;
+    if (cmd.type === "mode" && cmd.value) {
+      if (!enabled) setEnabled(true, true);
+      selectMode(cmd.value);
+    } else if (cmd.type === "colony-species") {
+      reseedColony(cmd.value);
+    } else if (cmd.type === "music") {
+      if (!enabled) setEnabled(true, true);
+      panel.open = true;
+      if (activeAudio === "music") stopAudio();
+      else musicEnable.click();
+    } else if (cmd.type === "zen") {
+      if (!enabled) setEnabled(true, true);
+      panel.open = true;
+      setZen(!document.body.classList.contains("zen-mode"));
+    }
+  }) as EventListener);
 
   zenToggle.addEventListener("click", () => setZen(!document.body.classList.contains("zen-mode")));
   document.addEventListener("keydown", (event) => {

@@ -3,6 +3,7 @@ import NavLink from "../components/NavLink.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import AsciiBackground from "../components/AsciiBackground.astro";
 import AsciiSpruce from "../components/AsciiSpruce.astro";
+import CommandPalette from "../components/CommandPalette.astro";
 import ShaderControls from "../components/ShaderControls.astro";
 import { SITE_CONFIG } from "../lib/config";
 import gallantFont from "../assets/fonts/gallant.woff2?url";
@@ -62,7 +63,18 @@ const homeHref = baseUrl;
             <NavLink href="/writing" label="Writing" currentPath={currentPath} />
             <a href="#background" data-open-background>Background</a>
           </nav>
-          <ThemeToggle />
+          <div class="header-tools">
+            <button
+              type="button"
+              class="palette-trigger"
+              data-open-palette
+              title="Quick jump (Ctrl+K or /)"
+              aria-label="Open quick command palette"
+            >
+              <kbd>/</kbd>
+            </button>
+            <ThemeToggle />
+          </div>
         </header>
 
         <main class="site-main" id="main" tabindex="-1">
@@ -85,6 +97,7 @@ const homeHref = baseUrl;
       </div>
       <ShaderControls />
     </div>
+    <CommandPalette />
     <AsciiBackground />
   </body>
 </html>

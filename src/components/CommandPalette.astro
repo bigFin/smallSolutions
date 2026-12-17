@@ -1,0 +1,220 @@
+---
+import { getCollection } from "astro:content";
+import { SITE_CONFIG } from "../lib/config";
+import { THEMES } from "../lib/themes";
+
+const baseUrl = import.meta.env.BASE_URL.endsWith("/")
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+
+const work = (await getCollection("work")).sort((a, b) => a.data.order - b.data.order);
+const writing = (await getCollection("writing")).sort((a, b) => a.data.order - b.data.order);
+const themes = SITE_CONFIG.themes.map((id) => THEMES[id]).filter(Boolean);
+
+type CommandItem = {
+  group: string;
+  label: string;
+  meta: string;
+  keywords: string;
+  action: string;
+  value: string;
+};
+
+const commands: CommandItem[] = [
+  { group: "Navigate", label: "Home", meta: "Page", keywords: "index start intro", action: "nav", value: baseUrl },
+  { group: "Navigate", label: "All projects", meta: "Page", keywords: "work portfolio", action: "nav", value: `${baseUrl}projects/` },
+  { group: "Navigate", label: "All writing", meta: "Page", keywords: "blog notes nepal", action: "nav", value: `${baseUrl}writing/` },
+  ...work.map((entry) => ({
+    group: "Projects",
+    label: entry.data.title,
+    meta: entry.data.period,
+    keywords: entry.data.tags.join(" "),
+    action: "nav",
+    value: `${baseUrl}projects/${entry.slug}/`,
+  })),
+  ...writing.map((entry) => ({
+    group: "Writing",
+    label: entry.data.title,
+    meta: entry.data.date,
+    keywords: entry.data.tags.join(" "),
+    action: "nav",
+    value: `${baseUrl}writing/${entry.slug}/`,
+  })),
+  ...themes.map((theme) => ({
+    group: "Themes",
+    label: theme.name,
+    meta: theme.tone,
+    keywords: `theme palette colour color ${theme.id} ${theme.tone}`,
+    action: "theme",
+    value: theme.id,
+  })),
+  { group: "Shaders & play", label: "Shader: Particles", meta: "Pattern", keywords: "stochastic shader ascii", action: "mode", value: "stochastic" },
+  { group: "Shaders & play", label: "Shader: Colony (Coral)", meta: "Gray-Scott", keywords: "reaction diffusion biology simulation", action: "colony", value: "coral" },
+  { group: "Shaders & play", label: "Shader: Colony (Labyrinth)", meta: "Gray-Scott", keywords: "reaction diffusion maze turing", action: "colony", value: "labyrinth" },
+  { group: "Shaders & play", label: "Shader: Colony (Mitosis)", meta: "Gray-Scott", keywords: "reaction diffusion cells tissue", action: "colony", value: "mitosis" },
+  { group: "Shaders & play", label: "Shader: Colony (Lichen)", meta: "Gray-Scott", keywords: "reaction diffusion moss", action: "colony", value: "lichen" },
+  { group: "Shaders & play", label: "Shader: Contours", meta: "Topographic", keywords: "topo lines elevation", action: "mode", value: "contours" },
+  { group: "Shaders & play", label: "Toggle generated music", meta: "Audio", keywords: "sound synth sonogram", action: "music", value: "toggle" },
+  { group: "Shaders & play", label: "Toggle visuals-only Zen mode", meta: "View", keywords: "fullscreen hide shell", action: "zen", value: "toggle" },
+  { group: "Shaders & play", label: "Grow a new coastal spruce", meta: "Footer", keywords: "tree ascii plant reseed", action: "spruce", value: "reseed" },
+];
+---
+
+<dialog
+  id="command-palette"
+  class="command-palette"
+  aria-label="Quick command palette"
+>
+  <div class="command-palette__header">
+    <input
+      type="search"
+      class="command-palette__input"
+      data-palette-input
+      placeholder="Jump to a project, theme, or shader…"
+      aria-label="Filter commands"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <button type="button" class="command-palette__close" data-palette-close aria-label="Close palette">Esc</button>
+  </div>
+  <div class="command-palette__list" role="listbox" aria-label="Commands" data-palette-list>
+    {commands.map((item, idx) => (
+      <button
+        type="button"
+        class="command-palette__item"
+        role="option"
+        aria-selected={idx === 0 ? "true" : "false"}
+        data-palette-item
+        data-action={item.action}
+        data-value={item.value}
+        data-search={`${item.group} ${item.label} ${item.meta} ${item.keywords}`.toLowerCase()}
+      >
+        <span class="command-palette__group">{item.group}</span>
+        <span class="command-palette__label">{item.label}</span>
+        <span class="command-palette__meta">{item.meta}</span>
+      </button>
+    ))}
+    <p class="command-palette__empty" data-palette-empty hidden>No matching commands.</p>
+  </div>
+  <div class="command-palette__footer">
+    <span>↑↓ move</span>
+    <span>Enter run</span>
+    <span>Esc close</span>
+  </div>
+</dialog>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>("#command-palette");
+  const input = dialog?.querySelector<HTMLInputElement>("[data-palette-input]");
+  const closeBtn = dialog?.querySelector<HTMLButtonElement>("[data-palette-close]");
+  const emptyEl = dialog?.querySelector<HTMLElement>("[data-palette-empty]");
+  const allItems = [...(dialog?.querySelectorAll<HTMLButtonElement>("[data-palette-item]") ?? [])];
+  const triggers = [...document.querySelectorAll<HTMLElement>("[data-open-palette]")];
+
+  let visibleItems = [...allItems];
+  let activeIndex = 0;
+
+  const setActive = (next: number) => {
+    if (visibleItems.length === 0) {
+      activeIndex = -1;
+      return;
+    }
+    activeIndex = (next + visibleItems.length) % visibleItems.length;
+    allItems.forEach((item) => item.setAttribute("aria-selected", "false"));
+    const target = visibleItems[activeIndex];
+    target.setAttribute("aria-selected", "true");
+    target.scrollIntoView({ block: "nearest" });
+  };
+
+  const filter = (query: string) => {
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    visibleItems = [];
+    for (const item of allItems) {
+      const hay = item.dataset.search || "";
+      const match = terms.every((term) => hay.includes(term));
+      item.hidden = !match;
+      if (match) visibleItems.push(item);
+    }
+    if (emptyEl) emptyEl.hidden = visibleItems.length > 0;
+    setActive(0);
+  };
+
+  const openPalette = () => {
+    if (!dialog || typeof dialog.showModal !== "function" || dialog.open) return;
+    dialog.showModal();
+    if (input) {
+      input.value = "";
+      filter("");
+      input.focus();
+    }
+  };
+
+  const closePalette = () => {
+    if (dialog?.open) dialog.close();
+  };
+
+  const runItem = (item: HTMLButtonElement) => {
+    const action = item.dataset.action;
+    const value = item.dataset.value || "";
+    closePalette();
+    if (action === "nav" && value) {
+      window.location.href = value;
+    } else if (action === "theme" && value) {
+      document.querySelector<HTMLButtonElement>(`[data-theme-target="${value}"]`)?.click();
+    } else if (action === "mode" && value) {
+      window.dispatchEvent(new CustomEvent("site-command", { detail: { type: "mode", value } }));
+    } else if (action === "colony") {
+      window.dispatchEvent(new CustomEvent("site-command", { detail: { type: "colony-species", value } }));
+    } else if (action === "music") {
+      window.dispatchEvent(new CustomEvent("site-command", { detail: { type: "music" } }));
+    } else if (action === "zen") {
+      window.dispatchEvent(new CustomEvent("site-command", { detail: { type: "zen" } }));
+    } else if (action === "spruce") {
+      document.querySelector<HTMLButtonElement>("[data-spruce-trigger]")?.click();
+    }
+  };
+
+  triggers.forEach((btn) => btn.addEventListener("click", openPalette));
+  closeBtn?.addEventListener("click", closePalette);
+  dialog?.addEventListener("click", (event) => {
+    if (event.target === dialog) closePalette();
+  });
+
+  input?.addEventListener("input", () => filter(input.value));
+  input?.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive(activeIndex + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive(activeIndex - 1);
+    } else if (event.key === "Enter" && activeIndex >= 0 && visibleItems[activeIndex]) {
+      event.preventDefault();
+      runItem(visibleItems[activeIndex]);
+    }
+  });
+
+  allItems.forEach((item) => {
+    item.addEventListener("click", () => runItem(item));
+    item.addEventListener("mouseenter", () => {
+      const idx = visibleItems.indexOf(item);
+      if (idx >= 0) setActive(idx);
+    });
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    const isEditable = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (event.target as HTMLElement | null)?.isContentEditable;
+
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (dialog?.open) closePalette();
+      else openPalette();
+      return;
+    }
+    if (!isEditable && !event.metaKey && !event.ctrlKey && !event.altKey && event.key === "/") {
+      event.preventDefault();
+      openPalette();
+    }
+  });
+</script>

@@ -18,6 +18,21 @@ import {
   vec4,
 } from "three/tsl";
 
+export interface ColonySpecies {
+  id: string;
+  name: string;
+  feed: number;
+  kill: number;
+  warmup: number;
+}
+
+export const COLONY_SPECIES: ColonySpecies[] = [
+  { id: "coral", name: "Coral", feed: 0.052, kill: 0.0615, warmup: 320 },
+  { id: "labyrinth", name: "Labyrinth", feed: 0.037, kill: 0.060, warmup: 320 },
+  { id: "mitosis", name: "Mitosis", feed: 0.029, kill: 0.0615, warmup: 260 },
+  { id: "lichen", name: "Lichen", feed: 0.044, kill: 0.0612, warmup: 300 },
+];
+
 export class ColonySimulation {
   private readonly size = 256;
   private readonly targets: [THREE.RenderTarget, THREE.RenderTarget];
@@ -33,10 +48,13 @@ export class ColonySimulation {
   private readonly brushRadius = uniform(float(0.032));
   private readonly brushStrength = uniform(float(0));
   private readonly seedPhase = uniform(float(0));
+  private readonly feedBase = uniform(float(COLONY_SPECIES[0].feed));
+  private readonly killBase = uniform(float(COLONY_SPECIES[0].kill));
 
   private readIndex = 0;
   private warmedUp = false;
-  private pendingBurst: { x: number; y: number } | null = null;
+  private speciesIndex = 0;
+  private pendingBurst: { x: number; y: number; radius: number } | null = null;
   private lastPointer = new THREE.Vector2(-1, -1);
 
   constructor() {
@@ -66,9 +84,6 @@ export class ColonySimulation {
     this.stateTexNode = texture(this.targets[0].texture);
     this.displayTexNode = texture(this.targets[0].texture);
 
-    // Gray-Scott PDE step shader:
-    // dU/dt = Du * lap(U) - U*V^2 + F*(1 - U)
-    // dV/dt = Dv * lap(V) + U*V^2 - (F + k)*V
     const stepMaterial = new MeshBasicNodeMaterial();
     stepMaterial.depthTest = false;
     stepMaterial.depthWrite = false;
@@ -76,7 +91,7 @@ export class ColonySimulation {
     stepMaterial.colorNode = Fn(() => {
       const p = uv();
 
-      // Seed initialization pass: asymmetric multi-scale starter spores across scope & margins
+      // Asymmetric multi-scale starter spores across the Hero Scope and page margins
       const noiseA = sin(p.x.mul(47.0).add(this.seedPhase))
         .mul(cos(p.y.mul(53.0).sub(this.seedPhase.mul(1.3))));
       const noiseB = sin(p.x.mul(91.0).sub(p.y.mul(73.0)).add(this.seedPhase.mul(0.7)));
@@ -93,7 +108,7 @@ export class ColonySimulation {
       const seedV = clamp(max(max(fieldA, fieldB), max(fieldC, fieldD)).mul(float(0.65).add(speckle.mul(0.35))), float(0), float(1));
       const seedState = vec4(float(1).sub(seedV.mul(0.5)), seedV, float(0), float(1));
 
-      // 9-point weighted Laplacian stencil for smooth isotropic coral/lichen growth
+      // 9-point weighted Laplacian stencil
       const cur = this.stateTexNode.sample(p);
       const n = this.stateTexNode.sample(p.add(vec2(0, texel)));
       const s = this.stateTexNode.sample(p.add(vec2(0, texel.negate())));
@@ -111,9 +126,9 @@ export class ColonySimulation {
         .add(ne.g.add(nw.g).add(se.g).add(sw.g).mul(0.05))
         .sub(cur.g);
 
-      // Classic coral / labyrinth / mitosis Gray-Scott regime (Du=1.0, Dv=0.5)
-      const feed = float(0.036).add(p.x.mul(0.016));
-      const kill = float(0.0595).add(p.y.mul(0.003));
+      // Species base regime + gentle spatial gradient so neighboring colonies vary organically
+      const feed = this.feedBase.add(p.x.sub(0.5).mul(0.008));
+      const kill = this.killBase.add(p.y.sub(0.5).mul(0.002));
 
       const u = cur.r;
       const v = cur.g;
@@ -124,14 +139,13 @@ export class ColonySimulation {
       let nextU = u.add(du.mul(lapU).sub(uvv).add(feed.mul(float(1).sub(u))));
       let nextV = v.add(dv.mul(lapV).add(uvv).sub(feed.add(kill).mul(v)));
 
-      // Interactive pointer / click spore seeding
       const distToBrush = p.sub(this.brushPos).length();
       const brushMask = float(1)
         .sub(smoothstep(this.brushRadius.mul(0.35), this.brushRadius, distToBrush))
         .mul(this.brushStrength);
 
       nextU = clamp(nextU.sub(brushMask.mul(0.25)), float(0), float(1));
-      nextV = clamp(max(nextV, brushMask.mul(0.75)), float(0), float(1));
+      nextV = clamp(max(nextV, brushMask.mul(0.78)), float(0), float(1));
 
       const simState = vec4(nextU, nextV, float(0), float(1));
       return select(this.seedMode.greaterThan(float(0.5)), seedState, simState);
@@ -140,7 +154,6 @@ export class ColonySimulation {
     const stepQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), stepMaterial);
     this.stepScene.add(stepQuad);
 
-    // Display pass: turn chemical V + ridge edges into a high-contrast [0,1] density field for the ASCII shader
     const displayMaterial = new MeshBasicNodeMaterial();
     displayMaterial.depthTest = false;
     displayMaterial.depthWrite = false;
@@ -167,13 +180,30 @@ export class ColonySimulation {
     return this.displayTarget.texture;
   }
 
-  triggerBurst(x: number, y: number) {
-    // Flip Y from screen-top origin to UV-bottom origin
-    this.pendingBurst = { x, y: 1 - y };
+  get currentSpecies(): ColonySpecies {
+    return COLONY_SPECIES[this.speciesIndex];
   }
 
-  reset() {
+  triggerBurst(x: number, y: number, radius = 0.05) {
+    this.pendingBurst = { x, y: 1 - y, radius };
+  }
+
+  paintStroke(x: number, y: number) {
+    this.pendingBurst = { x, y: 1 - y, radius: 0.036 };
+  }
+
+  selectSpecies(id?: string): ColonySpecies {
+    if (id) {
+      const idx = COLONY_SPECIES.findIndex((s) => s.id === id);
+      if (idx >= 0) this.speciesIndex = idx;
+    } else {
+      this.speciesIndex = (this.speciesIndex + 1) % COLONY_SPECIES.length;
+    }
+    const species = this.currentSpecies;
+    this.feedBase.value = species.feed;
+    this.killBase.value = species.kill;
     this.warmedUp = false;
+    return species;
   }
 
   private runStep(renderer: THREE.WebGPURenderer) {
@@ -190,14 +220,16 @@ export class ColonySimulation {
   update(renderer: THREE.WebGPURenderer, pointerX: number, pointerY: number) {
     if (!this.warmedUp) {
       this.warmedUp = true;
+      const species = this.currentSpecies;
+      this.feedBase.value = species.feed;
+      this.killBase.value = species.kill;
       this.seedPhase.value = Math.random() * 6.283;
       this.seedMode.value = 1;
       this.brushStrength.value = 0;
       this.runStep(renderer);
       this.seedMode.value = 0;
 
-      // Pre-warm 320 PDE steps so intricate coral/lichen tendrils are already blooming on switch
-      for (let i = 0; i < 320; i++) {
+      for (let i = 0; i < species.warmup; i++) {
         this.runStep(renderer);
       }
       this.lastPointer.set(pointerX, pointerY);
@@ -208,7 +240,7 @@ export class ColonySimulation {
 
     if (this.pendingBurst) {
       this.brushPos.value.set(this.pendingBurst.x, this.pendingBurst.y);
-      this.brushRadius.value = 0.05;
+      this.brushRadius.value = this.pendingBurst.radius;
       this.brushStrength.value = 1.0;
       this.pendingBurst = null;
       this.runStep(renderer);
@@ -221,13 +253,11 @@ export class ColonySimulation {
       this.brushStrength.value = 0;
     }
 
-    // Advance 10 PDE steps per frame for lively organic branching
     this.brushStrength.value = 0;
     for (let i = 0; i < 10; i++) {
       this.runStep(renderer);
     }
 
-    // Render scalar visualization into displayTarget for the ASCII renderer
     this.displayTexNode.value = this.targets[this.readIndex].texture;
     renderer.setRenderTarget(this.displayTarget);
     renderer.render(this.displayScene, this.camera);
