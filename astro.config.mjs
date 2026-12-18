@@ -8,6 +8,7 @@ export default defineConfig({
   site,
   base,
   server: {
+    host: "0.0.0.0",
     allowedHosts: ["sika.bone-scylla.ts.net"],
   },
 });

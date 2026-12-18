@@ -54,7 +54,13 @@ const commands: CommandItem[] = [
   { group: "Shaders & play", label: "Shader: Colony (Mitosis)", meta: "Gray-Scott", keywords: "reaction diffusion cells tissue", action: "colony", value: "mitosis" },
   { group: "Shaders & play", label: "Shader: Colony (Lichen)", meta: "Gray-Scott", keywords: "reaction diffusion moss", action: "colony", value: "lichen" },
   { group: "Shaders & play", label: "Shader: Contours", meta: "Topographic", keywords: "topo lines elevation", action: "mode", value: "contours" },
-  { group: "Shaders & play", label: "Toggle generated music", meta: "Audio", keywords: "sound synth sonogram", action: "music", value: "toggle" },
+  { group: "Shaders & play", label: "Toggle generated music", meta: "Audio", keywords: "sound synth sonogram techno", action: "music", value: "toggle" },
+  { group: "Shaders & play", label: "Music: Polyrhythm Weirdo", meta: "125 BPM · Default", keywords: "sound synth stimming ardalan polymetric modular weird techno groove", action: "music", value: "polyrhythm-weirdo" },
+  { group: "Shaders & play", label: "Music: Bouncy Dark", meta: "124 BPM", keywords: "sound synth stimming ardalan techno groove", action: "music", value: "bouncy-dark" },
+  { group: "Shaders & play", label: "Music: Quirky Shuffle", meta: "126 BPM", keywords: "sound synth bouncy kaz tech shuffle groove", action: "music", value: "quirky-shuffle" },
+  { group: "Shaders & play", label: "Music: Warehouse Dub", meta: "121 BPM", keywords: "sound synth dark heavy techno dub groove", action: "music", value: "warehouse-dub" },
+  { group: "Shaders & play", label: "Music: Gospel Future", meta: "128 BPM", keywords: "sound synth optimistic gospel future bass lido wave racer chime groove", action: "music", value: "gospel-future" },
+  { group: "Shaders & play", label: "Music: Sunday Bounce", meta: "132 BPM", keywords: "sound synth gospel organ leslie jersey kaz bounce lido vocal chop groove", action: "music", value: "sunday-bounce" },
   { group: "Shaders & play", label: "Toggle visuals-only Zen mode", meta: "View", keywords: "fullscreen hide shell", action: "zen", value: "toggle" },
   { group: "Shaders & play", label: "Grow a new coastal spruce", meta: "Footer", keywords: "tree ascii plant reseed", action: "spruce", value: "reseed" },
 ];
@@ -166,7 +172,7 @@ const commands: CommandItem[] = [
     } else if (action === "colony") {
       window.dispatchEvent(new CustomEvent("site-command", { detail: { type: "colony-species", value } }));
     } else if (action === "music") {
-      window.dispatchEvent(new CustomEvent("site-command", { detail: { type: "music" } }));
+      window.dispatchEvent(new CustomEvent("site-command", { detail: { type: "music", value } }));
     } else if (action === "zen") {
       window.dispatchEvent(new CustomEvent("site-command", { detail: { type: "zen" } }));
     } else if (action === "spruce") {

@@ -44,6 +44,7 @@ const modeLabel = (mode: string) => {
           <div class="shader-controls__row">
             <button class="status-button" id="audio-off" type="button" aria-pressed="true">Off</button>
             <button class="status-button" id="music-enable" type="button" aria-pressed="false">Generated music</button>
+            <button class="status-button" id="music-groove" type="button" hidden>Groove: Polyrhythm Weirdo</button>
             <button class="status-button" id="mic-source-enable" type="button" aria-pressed="false">Use microphone</button>
           </div>
           <span class="shader-status" id="audio-status" role="status">Audio off</span>
@@ -51,6 +52,7 @@ const modeLabel = (mode: string) => {
         <div class="shader-controls__row">
           <button class="status-button" id="colony-reseed" type="button" hidden>Reseed colony</button>
           <button class="status-button" id="zen-toggle" type="button" aria-pressed="false" disabled>View visuals only</button>
+          <button class="status-button" id="zen-dock-toggle" type="button" aria-pressed="false">Hide bar</button>
           <button class="status-button" id="fullscreen-toggle" type="button" hidden>Fullscreen</button>
           <button class="status-button" id="motion-enable" type="button" hidden>Enable device tilt</button>
           <span class="shader-status" id="motion-status" role="status"></span>
@@ -87,8 +89,10 @@ const modeLabel = (mode: string) => {
   const experimentControls = document.querySelector<HTMLFieldSetElement>("#experiment-controls")!;
   const audioControls = document.querySelector<HTMLFieldSetElement>("#audio-controls")!;
   const zenToggle = document.querySelector<HTMLButtonElement>("#zen-toggle")!;
+  const zenDockToggle = document.querySelector<HTMLButtonElement>("#zen-dock-toggle")!;
   const fullscreenToggle = document.querySelector<HTMLButtonElement>("#fullscreen-toggle")!;
   const musicEnable = document.querySelector<HTMLButtonElement>("#music-enable")!;
+  const musicGroove = document.querySelector<HTMLButtonElement>("#music-groove")!;
   const micEnable = document.querySelector<HTMLButtonElement>("#mic-source-enable")!;
   const audioOff = document.querySelector<HTMLButtonElement>("#audio-off")!;
   const audioStatus = document.querySelector<HTMLElement>("#audio-status")!;
@@ -122,6 +126,7 @@ const modeLabel = (mode: string) => {
     if (savedSpecies && speciesLabels[savedSpecies]) colonySpecies = speciesLabels[savedSpecies];
   } catch {}
   let activeAudio: "off" | "music" | "mic" = "off";
+  let activeGrooveName = "Polyrhythm Weirdo";
   let music: ReturnType<typeof createGenerativeMusic> | undefined;
   let micStream: MediaStream | undefined;
   let audioRequest = 0;
@@ -135,8 +140,9 @@ const modeLabel = (mode: string) => {
 
   const syncReadouts = () => {
     const modeName = formatMode(activeMode);
-    const soundLabel = activeAudio === "music" ? "Music on" : activeAudio === "mic" ? "Mic on" : "Sound off";
+    const soundLabel = activeAudio === "music" ? `Music: ${activeGrooveName}` : activeAudio === "mic" ? "Mic on" : "Sound off";
     const isColonyReady = enabled && ready && activeMode === "colony";
+    const isMusicActive = enabled && ready && activeAudio === "music";
     if (summaryReadout) {
       summaryReadout.textContent = enabled ? `${modeName} / ${soundLabel}` : "Visuals paused";
     }
@@ -145,6 +151,8 @@ const modeLabel = (mode: string) => {
     }
     if (scopeReseedButton) scopeReseedButton.hidden = !isColonyReady;
     if (colonyReseedButton) colonyReseedButton.hidden = !isColonyReady;
+    musicGroove.hidden = !isMusicActive;
+    musicGroove.textContent = `Groove: ${activeGrooveName}`;
     scopeModeButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.scopeMode === activeMode));
       button.disabled = !enabled || !ready;
@@ -169,12 +177,19 @@ const modeLabel = (mode: string) => {
     audioStatus.textContent = "Audio off";
   };
 
+  const setZenDockHidden = (hidden: boolean) => {
+    document.body.classList.toggle("zen-dock-hidden", hidden);
+    zenDockToggle.setAttribute("aria-pressed", String(hidden));
+    zenDockToggle.textContent = hidden ? "Controls" : "Hide bar";
+  };
+
   const setZen = (zen: boolean) => {
     document.body.classList.toggle("zen-mode", zen);
+    if (!zen) setZenDockHidden(false);
     const shell = document.querySelector<HTMLElement>(".site-shell");
     if (shell) shell.inert = zen;
     zenToggle.setAttribute("aria-pressed", String(zen));
-    zenToggle.textContent = zen ? "Back to the site (Esc)" : "View visuals only";
+    zenToggle.textContent = zen ? "Exit visuals" : "View visuals only";
   };
 
   const updateControls = () => {
@@ -245,7 +260,9 @@ const modeLabel = (mode: string) => {
 
   const selectMode = (mode: string) => {
     setMode(mode);
-    if (mode === "stochastic" || mode === "colony" || mode === "contours") stopAudio();
+    if ((mode === "stochastic" || mode === "colony" || mode === "contours") && activeAudio === "mic") {
+      stopAudio();
+    }
   };
 
   modeButtons.forEach((button) => button.addEventListener("click", () => {
@@ -255,13 +272,14 @@ const modeLabel = (mode: string) => {
     selectMode(button.dataset.scopeMode!);
   }));
 
-  audioOff.addEventListener("click", stopAudio);
-  musicEnable.addEventListener("click", async () => {
+  const startMusic = async (grooveId?: string) => {
     stopAudio();
     const request = audioRequest;
     audioStatus.textContent = "Starting music…";
     try {
       music ??= createGenerativeMusic();
+      if (grooveId) activeGrooveName = music.setGroove(grooveId).name;
+      else activeGrooveName = music.getGroove().name;
       await music.resume();
       if (request !== audioRequest) {
         if (musicEnable.getAttribute("aria-pressed") !== "true") music?.mute();
@@ -270,11 +288,25 @@ const modeLabel = (mode: string) => {
       if (activeMode === "stochastic" || activeMode === "colony" || activeMode === "contours") setMode("sonogram");
       dispatchStream(music.stream);
       setAudioSource("music");
-      audioStatus.textContent = "Generated music on";
+      audioStatus.textContent = `Music on — ${activeGrooveName} · click visuals to jam`;
     } catch (error) {
       if (request === audioRequest) audioError(error);
     }
+  };
+
+  audioOff.addEventListener("click", stopAudio);
+  musicEnable.addEventListener("click", () => { void startMusic(); });
+  musicGroove.addEventListener("click", () => {
+    if (!music || activeAudio !== "music") return;
+    activeGrooveName = music.nextGroove().name;
+    audioStatus.textContent = `Music on — ${activeGrooveName} · click visuals to jam`;
+    syncReadouts();
   });
+
+  window.addEventListener("ascii-impulse", ((event: CustomEvent<{ x: number; y: number }>) => {
+    if (!music || activeAudio !== "music" || !event.detail) return;
+    music.playGesture(event.detail.x, event.detail.y);
+  }) as EventListener);
   micEnable.addEventListener("click", async () => {
     stopAudio();
     const request = audioRequest;
@@ -325,8 +357,13 @@ const modeLabel = (mode: string) => {
     } else if (cmd.type === "music") {
       if (!enabled) setEnabled(true, true);
       panel.open = true;
-      if (activeAudio === "music") stopAudio();
-      else musicEnable.click();
+      if (cmd.value && cmd.value !== "toggle") {
+        void startMusic(cmd.value);
+      } else if (activeAudio === "music") {
+        stopAudio();
+      } else {
+        void startMusic();
+      }
     } else if (cmd.type === "zen") {
       if (!enabled) setEnabled(true, true);
       panel.open = true;
@@ -335,6 +372,9 @@ const modeLabel = (mode: string) => {
   }) as EventListener);
 
   zenToggle.addEventListener("click", () => setZen(!document.body.classList.contains("zen-mode")));
+  zenDockToggle.addEventListener("click", () => {
+    setZenDockHidden(!document.body.classList.contains("zen-dock-hidden"));
+  });
   document.addEventListener("keydown", (event) => {
     if (!document.body.classList.contains("zen-mode")) return;
     if (document.querySelector("dialog[open]")) return;
@@ -357,6 +397,19 @@ const modeLabel = (mode: string) => {
     } else if (key === "r") {
       event.preventDefault();
       reseedColony();
+    } else if (key === "m") {
+      event.preventDefault();
+      if (activeAudio === "music") stopAudio();
+      else void startMusic();
+    } else if (key === "g" && activeAudio === "music") {
+      event.preventDefault();
+      musicGroove.click();
+    } else if (event.code === "Space" && activeAudio === "music") {
+      event.preventDefault();
+      music?.triggerFill();
+    } else if (key === "h") {
+      event.preventDefault();
+      setZenDockHidden(!document.body.classList.contains("zen-dock-hidden"));
     } else if (key === "t") {
       event.preventDefault();
       const themeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-theme-target]")];

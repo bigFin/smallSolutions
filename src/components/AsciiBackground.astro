@@ -397,9 +397,7 @@
       zenDragging = true;
       const x = e.clientX / Math.max(window.innerWidth, 1);
       const y = e.clientY / Math.max(window.innerHeight, 1);
-      impulseOriginUniform.value.set(x, y);
-      impulseStartUniform.value = debugTimeUniform.value;
-      colonySimulation.triggerBurst(x, y);
+      window.dispatchEvent(new CustomEvent("ascii-impulse", { detail: { x, y } }));
     });
     window.addEventListener("pointermove", (e) => {
       if (!zenDragging) return;
