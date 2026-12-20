@@ -1,6 +1,12 @@
 ---
 import { SITE_CONFIG } from "../lib/config";
 
+interface Props {
+  isHome?: boolean;
+}
+
+const { isHome = false } = Astro.props;
+
 const modeLabel = (mode: string) => {
   if (mode === "stochastic") return "Particles";
   if (mode === "colony") return "Colony";
@@ -9,79 +15,142 @@ const modeLabel = (mode: string) => {
 };
 ---
 
-<details id="background" class="shader-controls" data-default-mode={SITE_CONFIG.defaultShaderMode}>
-  <summary class="shader-controls__summary">
-    <span class="shader-controls__summary-title">Background & sound</span>
-    <span class="shader-controls__summary-meta" id="shader-summary-readout">Particles / Sound off</span>
-  </summary>
-  <div class="shader-controls__body">
-    <p>
-      The background is a side project of its own—a live WebGL2 ASCII shader.
-      Flip between patterns, turn on the generated synth loop, or feed your
-      microphone into the spectrogram.
-    </p>
-    <noscript>These experiments need JavaScript. The rest of the site doesn’t.</noscript>
-    <div class="shader-controls__grid">
-      <div class="shader-controls__group">
-        <div class="shader-controls__row">
-          <button class="status-button" id="visuals-toggle" type="button" aria-pressed="false" disabled>Enable visuals</button>
-          <span class="shader-status" id="visuals-status" role="status">Visuals off</span>
-        </div>
-        <fieldset id="experiment-controls" disabled>
-          <legend>Pattern</legend>
-          <div class="shader-controls__row">
-            {SITE_CONFIG.shaderModes.map((mode) => (
-              <button class="status-button" type="button" data-mode={mode} aria-pressed={mode === SITE_CONFIG.defaultShaderMode}>
-                {modeLabel(mode)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+<div class="studio-deck" data-studio-deck>
+  <div class="studio-bar" role="region" aria-label="Visualizer and music quick controls">
+    <div class="studio-bar__inner">
+      <div class="studio-bar__group">
+        <button
+          class="status-button studio-bar__music"
+          id="quick-music-toggle"
+          type="button"
+          aria-pressed="false"
+          disabled
+        >
+          <span class="studio-bar__dot" aria-hidden="true"></span>
+          <span id="quick-music-label">Play music</span>
+        </button>
+        <button class="status-button studio-bar__groove" id="quick-groove-next" type="button" hidden>
+          Polyrhythm Weirdo
+        </button>
       </div>
-      <div class="shader-controls__group">
-        <fieldset id="audio-controls" disabled>
-          <legend>Sound</legend>
-          <div class="shader-controls__row">
-            <button class="status-button" id="audio-off" type="button" aria-pressed="true">Off</button>
-            <button class="status-button" id="music-enable" type="button" aria-pressed="false">Generated music</button>
-            <button class="status-button" id="music-groove" type="button" hidden>Groove: Polyrhythm Weirdo</button>
-            <button class="status-button" id="mic-source-enable" type="button" aria-pressed="false">Use microphone</button>
-          </div>
-          <span class="shader-status" id="audio-status" role="status">Audio off</span>
-        </fieldset>
-        <div class="shader-controls__row">
-          <button class="status-button" id="colony-reseed" type="button" hidden>Reseed colony</button>
-          <button class="status-button" id="zen-toggle" type="button" aria-pressed="false" disabled>View visuals only</button>
-          <button class="status-button" id="zen-dock-toggle" type="button" aria-pressed="false">Hide bar</button>
-          <button class="status-button" id="fullscreen-toggle" type="button" hidden>Fullscreen</button>
-          <button class="status-button" id="motion-enable" type="button" hidden>Enable device tilt</button>
-          <span class="shader-status" id="motion-status" role="status"></span>
-        </div>
+      <div class="studio-bar__group studio-bar__group--right">
+        <span class="studio-bar__meta" id="shader-summary-readout">Particles · Sound off</span>
+        <button class="status-button" id="quick-stage-toggle" type="button" aria-pressed="false" disabled>
+          Full screen
+        </button>
+        <button
+          class="status-button studio-bar__expand"
+          id="studio-drawer-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="background"
+        >
+          Controls +
+        </button>
       </div>
     </div>
-    <p class="shader-controls__hint">
-      Visuals start on and sound starts off. Reduced motion and your saved
-      on/off choice are respected. Microphone audio stays in your browser
-      and needs HTTPS. Closing this panel stops sound.
-    </p>
   </div>
-</details>
+
+  <details id="background" class="shader-controls" data-default-mode={SITE_CONFIG.defaultShaderMode}>
+    <summary class="shader-controls__summary">
+      <span class="shader-controls__summary-title">Background &amp; sound</span>
+      <span class="shader-controls__summary-meta">Patterns, synth &amp; mic</span>
+    </summary>
+    <div class="shader-controls__body">
+      <div class="shader-controls__inner">
+        <p>
+          The background is a live WebGL2 ASCII shader paired with a generative
+          synth. Switch patterns, cycle grooves, pause sound anytime, or feed
+          your microphone into the spectrogram.
+        </p>
+        <noscript>These experiments need JavaScript. The rest of the site doesn’t.</noscript>
+        <div class="shader-controls__grid">
+          <div class="shader-controls__group">
+            <div class="shader-controls__row">
+              <button class="status-button" id="visuals-toggle" type="button" aria-pressed="false" disabled>Enable visuals</button>
+              <span class="shader-status" id="visuals-status" role="status">Visuals off</span>
+            </div>
+            <fieldset id="experiment-controls" disabled>
+              <legend>Pattern</legend>
+              <div class="shader-controls__row">
+                {SITE_CONFIG.shaderModes.map((mode) => (
+                  <button class="status-button" type="button" data-mode={mode} aria-pressed={mode === SITE_CONFIG.defaultShaderMode}>
+                    {modeLabel(mode)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+          <div class="shader-controls__group">
+            <fieldset id="audio-controls" disabled>
+              <legend>Sound</legend>
+              <div class="shader-controls__row">
+                <button class="status-button" id="audio-off" type="button" aria-pressed="true">Pause</button>
+                <button class="status-button" id="music-enable" type="button" aria-pressed="false">Play music</button>
+                <button class="status-button" id="music-groove" type="button" hidden>Groove: Polyrhythm Weirdo</button>
+                <button class="status-button" id="mic-source-enable" type="button" aria-pressed="false">Use microphone</button>
+              </div>
+              <span class="shader-status" id="audio-status" role="status">Audio off</span>
+            </fieldset>
+            <div class="shader-controls__row">
+              <button class="status-button" id="colony-reseed" type="button" hidden>Reseed colony</button>
+              <button class="status-button" id="zen-toggle" type="button" aria-pressed="false" disabled>Full-screen visualizer</button>
+              <button class="status-button" id="zen-dock-toggle" type="button" aria-pressed="false">Hide bar</button>
+              <button class="status-button" id="fullscreen-toggle" type="button" hidden>Fullscreen</button>
+              <button class="status-button" id="motion-enable" type="button" hidden>Enable device tilt</button>
+              <span class="shader-status" id="motion-status" role="status"></span>
+            </div>
+          </div>
+        </div>
+        <p class="shader-controls__hint">
+          Music starts when your browser allows audio or when you tap Play music
+          or the open shader field. Scrolling down tucks this drawer away.
+          Reduced motion and your saved on/off choice are respected.
+        </p>
+      </div>
+    </div>
+  </details>
+</div>
+
+{isHome && (
+  <section class="home-stage" data-home-stage aria-label="Interactive live visualizer showcase">
+    <div class="home-stage__hud">
+      <div class="home-stage__hud-left">
+        <span class="home-stage__lamp" aria-hidden="true"></span>
+        <span class="home-stage__status" id="home-stage-status">Live WebGL2 shader · click field to jam</span>
+      </div>
+      <div class="home-stage__hud-right">
+        <div class="home-stage__patterns" role="group" aria-label="Quick visualizer pattern">
+          {SITE_CONFIG.shaderModes.map((mode) => (
+            <button
+              type="button"
+              class="home-stage__chip"
+              data-scope-mode={mode}
+              aria-pressed={mode === SITE_CONFIG.defaultShaderMode}
+              disabled
+            >
+              {modeLabel(mode)}
+            </button>
+          ))}
+        </div>
+        <a class="home-stage__scroll" href="#main">Scroll ↓</a>
+      </div>
+    </div>
+  </section>
+)}
 
 <script>
   import { createGenerativeMusic } from "../lib/music/generative";
 
+  const root = document.documentElement;
   const panel = document.querySelector<HTMLDetailsElement>(".shader-controls")!;
-  const openPanel = () => {
-    panel.open = true;
-    panel.scrollIntoView({ block: "start" });
-    panel.querySelector("summary")?.focus({ preventScroll: true });
-  };
-  document.querySelectorAll<HTMLElement>("[data-open-background]").forEach((trigger) => {
-    trigger.addEventListener("click", (event) => {
-      event.preventDefault();
-      openPanel();
-    });
-  });
+  const drawerToggle = document.querySelector<HTMLButtonElement>("#studio-drawer-toggle");
+  const quickMusicToggle = document.querySelector<HTMLButtonElement>("#quick-music-toggle");
+  const quickMusicLabel = document.querySelector<HTMLElement>("#quick-music-label");
+  const quickGrooveNext = document.querySelector<HTMLButtonElement>("#quick-groove-next");
+  const quickStageToggle = document.querySelector<HTMLButtonElement>("#quick-stage-toggle");
+  const homeStage = document.querySelector<HTMLElement>("[data-home-stage]");
+  const homeStageStatus = document.querySelector<HTMLElement>("#home-stage-status");
 
   const visualsToggle = document.querySelector<HTMLButtonElement>("#visuals-toggle")!;
   const visualsStatus = document.querySelector<HTMLElement>("#visuals-status")!;
@@ -112,6 +181,8 @@ const modeLabel = (mode: string) => {
 
   let enabled = false;
   let ready = false;
+  let drawerOpenedScrollY = 0;
+
   const persistableModes = new Set(["stochastic", "colony", "contours"]);
   let initialMode = panel.dataset.defaultMode || "stochastic";
   try {
@@ -119,17 +190,67 @@ const modeLabel = (mode: string) => {
     if (saved && persistableModes.has(saved)) initialMode = saved;
   } catch {}
   let activeMode = initialMode;
-  const speciesLabels: Record<string, string> = { coral: "Coral", labyrinth: "Labyrinth", mitosis: "Mitosis", lichen: "Lichen" };
+
+  const speciesLabels: Record<string, string> = {
+    coral: "Coral",
+    labyrinth: "Labyrinth",
+    mitosis: "Mitosis",
+    lichen: "Lichen",
+  };
   let colonySpecies = "Coral";
   try {
     const savedSpecies = sessionStorage.getItem("colony-species");
     if (savedSpecies && speciesLabels[savedSpecies]) colonySpecies = speciesLabels[savedSpecies];
   } catch {}
+
+  let savedGrooveId: string | undefined;
+  let musicMutedByUser = false;
+  try {
+    savedGrooveId = sessionStorage.getItem("music-groove") || undefined;
+    musicMutedByUser = sessionStorage.getItem("music-muted") === "true";
+  } catch {}
+
   let activeAudio: "off" | "music" | "mic" = "off";
+  let musicAutoArmed = !musicMutedByUser;
   let activeGrooveName = "Polyrhythm Weirdo";
   let music: ReturnType<typeof createGenerativeMusic> | undefined;
   let micStream: MediaStream | undefined;
   let audioRequest = 0;
+
+  const syncDrawerToggle = () => {
+    if (!drawerToggle) return;
+    drawerToggle.setAttribute("aria-expanded", String(panel.open));
+    drawerToggle.textContent = panel.open ? "Controls −" : "Controls +";
+  };
+
+  const openPanel = () => {
+    if (document.body.classList.contains("zen-mode")) setZen(false);
+    panel.open = true;
+    drawerOpenedScrollY = window.scrollY;
+    syncDrawerToggle();
+  };
+
+  document.querySelectorAll<HTMLElement>("[data-open-background]").forEach((trigger) => {
+    trigger.addEventListener("click", (event) => {
+      event.preventDefault();
+      openPanel();
+    });
+  });
+
+  drawerToggle?.addEventListener("click", () => {
+    panel.open = !panel.open;
+    if (panel.open) drawerOpenedScrollY = window.scrollY;
+    syncDrawerToggle();
+  });
+
+  // Auto-collapse the expanded controls shelf once the reader scrolls past it
+  window.addEventListener("scroll", () => {
+    if (!panel.open || document.body.classList.contains("zen-mode")) return;
+    if (Math.abs(window.scrollY - drawerOpenedScrollY) > 220) {
+      panel.open = false;
+      syncDrawerToggle();
+    }
+  }, { passive: true });
 
   const formatMode = (mode: string) => {
     if (mode === "stochastic") return "Particles";
@@ -140,19 +261,71 @@ const modeLabel = (mode: string) => {
 
   const syncReadouts = () => {
     const modeName = formatMode(activeMode);
-    const soundLabel = activeAudio === "music" ? `Music: ${activeGrooveName}` : activeAudio === "mic" ? "Mic on" : "Sound off";
     const isColonyReady = enabled && ready && activeMode === "colony";
-    const isMusicActive = enabled && ready && activeAudio === "music";
+    const isMusicActive = activeAudio === "music";
+    const isMicActive = activeAudio === "mic";
+    const isAudioActive = isMusicActive || isMicActive;
+    const isZen = document.body.classList.contains("zen-mode");
+
+    const soundLabel = isMusicActive
+      ? activeGrooveName
+      : isMicActive
+        ? "Mic on"
+        : musicAutoArmed && enabled
+          ? "Music ready"
+          : "Sound off";
+
     if (summaryReadout) {
-      summaryReadout.textContent = enabled ? `${modeName} / ${soundLabel}` : "Visuals paused";
+      summaryReadout.textContent = enabled ? `${modeName} · ${soundLabel}` : "Visuals paused";
     }
     if (scopeReadout) {
       scopeReadout.textContent = enabled ? (ready ? modeName : "Starting shader…") : "Paused";
     }
     if (scopeReseedButton) scopeReseedButton.hidden = !isColonyReady;
     if (colonyReseedButton) colonyReseedButton.hidden = !isColonyReady;
+
     musicGroove.hidden = !isMusicActive;
     musicGroove.textContent = `Groove: ${activeGrooveName}`;
+
+    if (quickGrooveNext) {
+      quickGrooveNext.hidden = !isMusicActive;
+      quickGrooveNext.textContent = `${activeGrooveName} ↻`;
+      quickGrooveNext.title = "Switch to next synth groove";
+    }
+
+    if (quickMusicToggle && quickMusicLabel) {
+      quickMusicToggle.disabled = !enabled && !isAudioActive;
+      quickMusicToggle.setAttribute("aria-pressed", String(isAudioActive));
+      quickMusicToggle.classList.toggle("is-armed", !isAudioActive && musicAutoArmed && enabled);
+      quickMusicLabel.textContent = isMusicActive
+        ? "Pause music"
+        : isMicActive
+          ? "Stop mic"
+          : "Play music";
+    }
+
+    if (quickStageToggle) {
+      quickStageToggle.disabled = !enabled || !ready;
+      quickStageToggle.setAttribute("aria-pressed", String(isZen));
+      quickStageToggle.textContent = isZen ? "Back to site" : "Full screen";
+    }
+
+    if (homeStageStatus) {
+      if (!ready) {
+        homeStageStatus.textContent = "Starting live WebGL2 shader…";
+      } else if (isMusicActive) {
+        homeStageStatus.textContent = `Playing ${activeGrooveName} · click field to jam`;
+      } else if (isMicActive) {
+        homeStageStatus.textContent = "Microphone live in visualizer";
+      } else if (musicAutoArmed) {
+        homeStageStatus.textContent = "Live shader & synth · click field to play or scroll down";
+      } else {
+        homeStageStatus.textContent = `${modeName} · click field to ripple`;
+      }
+    }
+
+    zenToggle.textContent = isZen ? "Back to site" : "Full-screen visualizer";
+
     scopeModeButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.scopeMode === activeMode));
       button.disabled = !enabled || !ready;
@@ -164,17 +337,27 @@ const modeLabel = (mode: string) => {
     audioOff.setAttribute("aria-pressed", String(source === "off"));
     musicEnable.setAttribute("aria-pressed", String(source === "music"));
     micEnable.setAttribute("aria-pressed", String(source === "mic"));
+    root.dataset.audioActive = source;
     syncReadouts();
   };
 
-  const stopAudio = () => {
+  const setUserMuted = (muted: boolean) => {
+    musicMutedByUser = muted;
+    if (muted) musicAutoArmed = false;
+    try {
+      sessionStorage.setItem("music-muted", String(muted));
+    } catch {}
+  };
+
+  const stopAudio = (byUser = false) => {
     audioRequest += 1;
+    if (byUser) setUserMuted(true);
     music?.mute();
     micStream?.getTracks().forEach((track) => track.stop());
     micStream = undefined;
     delete audioWindow.__spectrogramAudioStream;
     setAudioSource("off");
-    audioStatus.textContent = "Audio off";
+    audioStatus.textContent = "Audio paused";
   };
 
   const setZenDockHidden = (hidden: boolean) => {
@@ -185,11 +368,18 @@ const modeLabel = (mode: string) => {
 
   const setZen = (zen: boolean) => {
     document.body.classList.toggle("zen-mode", zen);
-    if (!zen) setZenDockHidden(false);
+    if (zen) {
+      panel.open = true;
+    } else {
+      setZenDockHidden(false);
+      panel.open = false;
+    }
+    syncDrawerToggle();
     const shell = document.querySelector<HTMLElement>(".site-shell");
     if (shell) shell.inert = zen;
+    if (homeStage) homeStage.inert = zen;
     zenToggle.setAttribute("aria-pressed", String(zen));
-    zenToggle.textContent = zen ? "Exit visuals" : "View visuals only";
+    syncReadouts();
   };
 
   const updateControls = () => {
@@ -206,9 +396,9 @@ const modeLabel = (mode: string) => {
     if (persist) {
       try { localStorage.setItem("background-enabled", String(value)); } catch {}
     }
-    document.documentElement.dataset.backgroundEnabled = String(value);
+    root.dataset.backgroundEnabled = String(value);
     if (!enabled) {
-      stopAudio();
+      stopAudio(false);
       setZen(false);
     }
     visualsStatus.textContent = enabled ? (ready ? "Visuals on" : "Starting visuals…") : "Visuals off";
@@ -232,12 +422,102 @@ const modeLabel = (mode: string) => {
   };
 
   const audioError = (error: unknown) => {
-    stopAudio();
+    stopAudio(false);
     audioStatus.textContent = error instanceof Error && error.name === "NotAllowedError"
       ? "Microphone permission was not granted. You can try generated music instead."
       : "Could not start audio. Try again or leave sound off.";
     console.warn("Could not start background audio.", error);
   };
+
+  const rememberGroove = (id: string) => {
+    savedGrooveId = id;
+    try { sessionStorage.setItem("music-groove", id); } catch {}
+  };
+
+  const startMusic = async (grooveId?: string, options?: { playAt?: { x: number; y: number } }) => {
+    setUserMuted(false);
+    musicAutoArmed = false;
+    stopAudio(false);
+    const request = audioRequest;
+    audioStatus.textContent = "Starting music…";
+    try {
+      music ??= createGenerativeMusic();
+      const preset = grooveId
+        ? music.setGroove(grooveId)
+        : savedGrooveId
+          ? music.setGroove(savedGrooveId)
+          : music.getGroove();
+      activeGrooveName = preset.name;
+      rememberGroove(preset.id);
+      await music.resume();
+      if (request !== audioRequest) {
+        if (musicEnable.getAttribute("aria-pressed") !== "true") music?.mute();
+        return;
+      }
+      if (activeMode === "stochastic" || activeMode === "colony" || activeMode === "contours") setMode("sonogram");
+      dispatchStream(music.stream);
+      setAudioSource("music");
+      audioStatus.textContent = `Music on — ${activeGrooveName} · click visuals to jam`;
+      if (options?.playAt) {
+        music.playGesture(options.playAt.x, options.playAt.y);
+      }
+    } catch (error) {
+      if (request === audioRequest) audioError(error);
+    }
+  };
+
+  const tryAutoStartMusic = async () => {
+    if (!enabled || !ready || musicMutedByUser || activeAudio !== "off") return;
+    const request = audioRequest;
+    try {
+      music ??= createGenerativeMusic();
+      const preset = savedGrooveId ? music.setGroove(savedGrooveId) : music.getGroove();
+      activeGrooveName = preset.name;
+      const started = await music.tryAutoResume(180);
+      if (request !== audioRequest || musicMutedByUser || !enabled) {
+        if (started) music?.mute();
+        return;
+      }
+      if (started) {
+        musicAutoArmed = false;
+        if (activeMode === "stochastic" || activeMode === "colony" || activeMode === "contours") {
+          setMode("sonogram");
+        }
+        dispatchStream(music.stream);
+        setAudioSource("music");
+        audioStatus.textContent = `Music on — ${activeGrooveName} · click visuals to jam`;
+      } else {
+        musicAutoArmed = true;
+        audioStatus.textContent = "Browser held autoplay — click Play music or tap the shader field";
+        syncReadouts();
+      }
+    } catch {
+      musicAutoArmed = true;
+      syncReadouts();
+    }
+  };
+
+  // Interactive open visualizer stage above the homepage card
+  let stagePainting = false;
+  homeStage?.addEventListener("pointerdown", (event) => {
+    if ((event.target as HTMLElement)?.closest("button, a")) return;
+    if (!enabled) return;
+    stagePainting = true;
+    const x = event.clientX / Math.max(window.innerWidth, 1);
+    const y = event.clientY / Math.max(window.innerHeight, 1);
+    window.dispatchEvent(new CustomEvent("ascii-impulse", { detail: { x, y } }));
+    if (musicAutoArmed && !musicMutedByUser && activeAudio === "off") {
+      void startMusic(undefined, { playAt: { x, y } });
+    }
+  });
+  homeStage?.addEventListener("pointermove", (event) => {
+    if (!stagePainting) return;
+    const x = event.clientX / Math.max(window.innerWidth, 1);
+    const y = event.clientY / Math.max(window.innerHeight, 1);
+    window.dispatchEvent(new CustomEvent("colony-paint", { detail: { x, y } }));
+  });
+  window.addEventListener("pointerup", () => { stagePainting = false; });
+  window.addEventListener("pointercancel", () => { stagePainting = false; });
 
   visualsToggle.disabled = false;
   if (motionPreference.matches) visualsStatus.textContent = "Visuals off — reduced motion preferred";
@@ -246,11 +526,16 @@ const modeLabel = (mode: string) => {
   motionPreference.addEventListener("change", () => {
     if (motionPreference.matches) setEnabled(false);
   });
+
   window.addEventListener("background-state-change", ((event: CustomEvent<string>) => {
     if (event.detail === "ready") {
       ready = true;
       visualsStatus.textContent = enabled ? "Visuals on" : "Visuals off";
+      if (activeMode !== initialMode) setMode(activeMode);
       updateControls();
+      if (enabled && !musicMutedByUser && activeAudio === "off") {
+        void tryAutoStartMusic();
+      }
     } else {
       ready = false;
       setEnabled(false);
@@ -261,7 +546,7 @@ const modeLabel = (mode: string) => {
   const selectMode = (mode: string) => {
     setMode(mode);
     if ((mode === "stochastic" || mode === "colony" || mode === "contours") && activeAudio === "mic") {
-      stopAudio();
+      stopAudio(true);
     }
   };
 
@@ -272,43 +557,43 @@ const modeLabel = (mode: string) => {
     selectMode(button.dataset.scopeMode!);
   }));
 
-  const startMusic = async (grooveId?: string) => {
-    stopAudio();
-    const request = audioRequest;
-    audioStatus.textContent = "Starting music…";
-    try {
-      music ??= createGenerativeMusic();
-      if (grooveId) activeGrooveName = music.setGroove(grooveId).name;
-      else activeGrooveName = music.getGroove().name;
-      await music.resume();
-      if (request !== audioRequest) {
-        if (musicEnable.getAttribute("aria-pressed") !== "true") music?.mute();
-        return;
-      }
-      if (activeMode === "stochastic" || activeMode === "colony" || activeMode === "contours") setMode("sonogram");
-      dispatchStream(music.stream);
-      setAudioSource("music");
-      audioStatus.textContent = `Music on — ${activeGrooveName} · click visuals to jam`;
-    } catch (error) {
-      if (request === audioRequest) audioError(error);
+  const cycleGroove = () => {
+    if (!music || activeAudio !== "music") return;
+    const next = music.nextGroove();
+    activeGrooveName = next.name;
+    rememberGroove(next.id);
+    audioStatus.textContent = `Music on — ${activeGrooveName} · click visuals to jam`;
+    syncReadouts();
+  };
+
+  const toggleMusic = () => {
+    if (activeAudio !== "off") {
+      stopAudio(true);
+    } else {
+      if (!enabled) setEnabled(true, true);
+      void startMusic();
     }
   };
 
-  audioOff.addEventListener("click", stopAudio);
+  audioOff.addEventListener("click", () => stopAudio(true));
   musicEnable.addEventListener("click", () => { void startMusic(); });
-  musicGroove.addEventListener("click", () => {
-    if (!music || activeAudio !== "music") return;
-    activeGrooveName = music.nextGroove().name;
-    audioStatus.textContent = `Music on — ${activeGrooveName} · click visuals to jam`;
-    syncReadouts();
+  musicGroove.addEventListener("click", cycleGroove);
+  quickGrooveNext?.addEventListener("click", cycleGroove);
+  quickMusicToggle?.addEventListener("click", toggleMusic);
+  quickStageToggle?.addEventListener("click", () => {
+    setZen(!document.body.classList.contains("zen-mode"));
   });
 
   window.addEventListener("ascii-impulse", ((event: CustomEvent<{ x: number; y: number }>) => {
-    if (!music || activeAudio !== "music" || !event.detail) return;
-    music.playGesture(event.detail.x, event.detail.y);
+    if (!event.detail) return;
+    if (activeAudio === "music" && music) {
+      music.playGesture(event.detail.x, event.detail.y);
+    }
   }) as EventListener);
+
   micEnable.addEventListener("click", async () => {
-    stopAudio();
+    stopAudio(false);
+    musicAutoArmed = false;
     const request = audioRequest;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       audioStatus.textContent = "Microphone access needs HTTPS and a supported browser.";
@@ -356,35 +641,37 @@ const modeLabel = (mode: string) => {
       reseedColony(cmd.value);
     } else if (cmd.type === "music") {
       if (!enabled) setEnabled(true, true);
-      panel.open = true;
       if (cmd.value && cmd.value !== "toggle") {
         void startMusic(cmd.value);
       } else if (activeAudio === "music") {
-        stopAudio();
+        stopAudio(true);
       } else {
         void startMusic();
       }
     } else if (cmd.type === "zen") {
       if (!enabled) setEnabled(true, true);
-      panel.open = true;
       setZen(!document.body.classList.contains("zen-mode"));
     }
   }) as EventListener);
 
-  zenToggle.addEventListener("click", () => setZen(!document.body.classList.contains("zen-mode")));
+  zenToggle.addEventListener("click", () => {
+    setZen(!document.body.classList.contains("zen-mode"));
+  });
   zenDockToggle.addEventListener("click", () => {
     setZenDockHidden(!document.body.classList.contains("zen-dock-hidden"));
   });
+
   document.addEventListener("keydown", (event) => {
     if (!document.body.classList.contains("zen-mode")) return;
     if (document.querySelector("dialog[open]")) return;
-    const tag = (event.target as HTMLElement | null)?.tagName;
+    const targetEl = event.target as HTMLElement | null;
+    const tag = targetEl?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
 
     if (event.key === "Escape") {
       setZen(false);
-      zenToggle.focus();
+      quickStageToggle?.focus();
       return;
     }
     const key = event.key.toLowerCase();
@@ -399,14 +686,14 @@ const modeLabel = (mode: string) => {
       reseedColony();
     } else if (key === "m") {
       event.preventDefault();
-      if (activeAudio === "music") stopAudio();
-      else void startMusic();
+      toggleMusic();
     } else if (key === "g" && activeAudio === "music") {
       event.preventDefault();
-      musicGroove.click();
-    } else if (event.code === "Space" && activeAudio === "music") {
+      cycleGroove();
+    } else if (event.code === "Space" && tag !== "BUTTON" && tag !== "A") {
       event.preventDefault();
-      music?.triggerFill();
+      if (activeAudio === "music") music?.triggerFill();
+      else void startMusic();
     } else if (key === "h") {
       event.preventDefault();
       setZenDockHidden(!document.body.classList.contains("zen-dock-hidden"));
@@ -419,12 +706,12 @@ const modeLabel = (mode: string) => {
       }
     }
   });
+
   panel.addEventListener("toggle", () => {
-    if (!panel.open) {
-      stopAudio();
-      setZen(false);
-    }
+    if (panel.open) drawerOpenedScrollY = window.scrollY;
+    syncDrawerToggle();
   });
+
   window.addEventListener("pagehide", () => {
     setEnabled(false);
     music?.stop();
@@ -440,7 +727,9 @@ const modeLabel = (mode: string) => {
     } else {
       syncReadouts();
     }
+    syncDrawerToggle();
   };
+
   if (document.readyState === "complete") startDefaultBackground();
   else document.addEventListener("DOMContentLoaded", startDefaultBackground, { once: true });
   window.addEventListener("pageshow", (event) => {

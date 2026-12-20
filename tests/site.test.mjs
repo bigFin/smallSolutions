@@ -162,14 +162,22 @@ test("page typography separates reading text from display headings", () => {
   assert.match(css, /code(?:\s*,\s*(?:kbd|pre|samp))+\s*\{[^}]*font-family:\s*var\(--font-code\)/);
 });
 
-test("the site keeps email contact and exposes background controls", () => {
+test("the site keeps email contact and exposes top studio and background controls", () => {
   for (const page of pages) {
     const html = readFileSync(page, "utf8");
+    const isHome = page === join(output, "index.html");
     assert.match(html, /href="mailto:fsmall90@gmail\.com"/);
     assert.match(html, /href="#background" data-open-background/);
+    assert.match(html, /id="quick-music-toggle"/);
+    assert.match(html, /id="quick-stage-toggle"/);
     assert.match(html, /<details id="background" class="shader-controls"[^>]*>/);
     assert.doesNotMatch(html, /<details id="background"[^>]*\bopen\b/);
     assert.match(html, /id="audio-off"[^>]*aria-pressed="true"/);
+    assert.equal(html.includes("data-home-stage"), isHome, `${page}: home visualizer stage only on homepage`);
+    assert.ok(
+      html.indexOf('class="studio-deck"') < html.indexOf('class="site-header"'),
+      `${page}: studio deck renders above the site header`,
+    );
   }
 });
 

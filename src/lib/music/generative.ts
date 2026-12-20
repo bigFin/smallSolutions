@@ -495,6 +495,8 @@ export const GROOVE_PRESETS: GroovePreset[] = [
 export type GenerativeMusic = {
   stream: MediaStream;
   resume: () => Promise<void>;
+  tryAutoResume: (timeoutMs?: number) => Promise<boolean>;
+  isRunning: () => boolean;
   mute: () => void;
   stop: () => void;
   nextGroove: () => GroovePreset;
@@ -1553,21 +1555,45 @@ export const createGenerativeMusic = (): GenerativeMusic => {
     return groove;
   };
 
+  const startPlayback = () => {
+    const now = audioContext.currentTime;
+    if (!playing) {
+      playing = true;
+      stepIndex = 0;
+      nextStepTime = now + 0.05;
+      syncDelayToGroove(now);
+    }
+    master.gain.cancelScheduledValues(now);
+    master.gain.setTargetAtTime(0.84, now, 0.04);
+    tick();
+  };
+
   return {
     stream: destination.stream,
     resume: async () => {
       if (audioContext.state === "suspended") await audioContext.resume();
-      const now = audioContext.currentTime;
-      if (!playing) {
-        playing = true;
-        stepIndex = 0;
-        nextStepTime = now + 0.05;
-        syncDelayToGroove(now);
-      }
-      master.gain.cancelScheduledValues(now);
-      master.gain.setTargetAtTime(0.84, now, 0.04);
-      tick();
+      startPlayback();
     },
+    tryAutoResume: async (timeoutMs = 180) => {
+      const isContextRunning = () => audioContext.state === "running";
+      if (isContextRunning()) {
+        startPlayback();
+        return true;
+      }
+      if (audioContext.state === "suspended") {
+        const attempt = audioContext.resume().catch(() => {});
+        await Promise.race([
+          attempt,
+          new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
+        ]);
+      }
+      if (isContextRunning()) {
+        startPlayback();
+        return true;
+      }
+      return false;
+    },
+    isRunning: () => playing && audioContext.state === "running",
     mute: () => {
       playing = false;
       const now = audioContext.currentTime;

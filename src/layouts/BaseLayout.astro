@@ -30,7 +30,12 @@ const ogImageUrl = Astro.site ? new URL(`${baseUrl}og-card.png`, Astro.site).toS
 ---
 
 <!doctype html>
-<html lang="en" data-theme={SITE_CONFIG.defaultTheme} data-themes={SITE_CONFIG.themes.join(",")}>
+<html
+  lang="en"
+  data-theme={SITE_CONFIG.defaultTheme}
+  data-themes={SITE_CONFIG.themes.join(",")}
+  data-is-home={currentPath === "/" ? "true" : "false"}
+>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -56,6 +61,7 @@ const ogImageUrl = Astro.site ? new URL(`${baseUrl}og-card.png`, Astro.site).toS
     <script is:inline>
       try {
         const root = document.documentElement;
+        root.classList.add("js-studio");
         const theme = localStorage.getItem("theme") || "";
         if (root.dataset.themes?.split(",").includes(theme)) root.dataset.theme = theme;
       } catch {}
@@ -63,6 +69,7 @@ const ogImageUrl = Astro.site ? new URL(`${baseUrl}og-card.png`, Astro.site).toS
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
+    <ShaderControls isHome={currentPath === "/"} />
     <div class="page-frame">
       <div class="site-shell">
         <header class="site-header">
@@ -107,7 +114,6 @@ const ogImageUrl = Astro.site ? new URL(`${baseUrl}og-card.png`, Astro.site).toS
           </div>
         </footer>
       </div>
-      <ShaderControls />
     </div>
     <CommandPalette />
     <AsciiBackground />

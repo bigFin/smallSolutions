@@ -393,7 +393,7 @@
     let zenDragging = false;
     window.addEventListener("pointerdown", (e) => {
       if (!document.body.classList.contains("zen-mode")) return;
-      if ((e.target as HTMLElement)?.closest(".shader-controls")) return;
+      if ((e.target as HTMLElement)?.closest(".studio-deck")) return;
       zenDragging = true;
       const x = e.clientX / Math.max(window.innerWidth, 1);
       const y = e.clientY / Math.max(window.innerHeight, 1);
