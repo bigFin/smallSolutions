@@ -69,7 +69,7 @@ const ogImageUrl = Astro.site ? new URL(`${baseUrl}og-card.png`, Astro.site).toS
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <ShaderControls isHome={currentPath === "/"} />
+    <ShaderControls isHome={currentPath === "/"} autoStart={currentPath !== "/runepaper"} />
     <div class="page-frame">
       <div class="site-shell">
         <header class="site-header">

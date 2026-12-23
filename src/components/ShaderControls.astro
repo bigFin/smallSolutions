@@ -3,9 +3,10 @@ import { SITE_CONFIG } from "../lib/config";
 
 interface Props {
   isHome?: boolean;
+  autoStart?: boolean;
 }
 
-const { isHome = false } = Astro.props;
+const { isHome = false, autoStart = true } = Astro.props;
 
 const modeLabel = (mode: string) => {
   if (mode === "stochastic") return "Particles";
@@ -15,7 +16,7 @@ const modeLabel = (mode: string) => {
 };
 ---
 
-<div class="studio-deck" data-studio-deck>
+<div class="studio-deck" data-studio-deck data-background-autostart={autoStart ? undefined : "false"}>
   <div class="studio-bar" role="region" aria-label="Visualizer and music quick controls">
     <div class="studio-bar__inner">
       <div class="studio-bar__group">
@@ -722,7 +723,8 @@ const modeLabel = (mode: string) => {
     modeButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === activeMode)));
     let savedPreference: string | null = null;
     try { savedPreference = localStorage.getItem("background-enabled"); } catch {}
-    if (!motionPreference.matches && savedPreference !== "false") {
+    if (panel.closest("[data-studio-deck]")?.getAttribute("data-background-autostart") !== "false" &&
+      !motionPreference.matches && savedPreference !== "false") {
       setEnabled(true);
     } else {
       syncReadouts();

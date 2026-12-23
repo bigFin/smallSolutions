@@ -1,0 +1,226 @@
+---
+// SPDX-License-Identifier: GPL-3.0-only
+import BaseLayout from "../layouts/BaseLayout.astro";
+import community from "../lib/runepaper/community.json";
+import { initialShader, recipes, styles } from "../lib/runepaper/options";
+
+const base = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
+const repo = "https://github.com/bigFin/runepaper";
+const initial = community.find(({ id }) => id === initialShader)!;
+---
+
+<BaseLayout title="RunePaper Studio | smallSolutions" description="Explore 16 original RunePaper shaders, feed them a beat, or write your own GLSL in the browser.">
+  <article class="rp" data-runepaper>
+    <header class="rp-intro">
+      <div>
+        <h1>RunePaper Studio</h1>
+        <p>A workbench for live shaders. Pick a scene, give it a beat, or open the GLSL and make it your own.</p>
+      </div>
+      <figure class="rp-insignia">
+        <canvas width="176" height="176" data-rp-emblem aria-hidden="true"></canvas>
+        <figcaption><span>Dodecahedron</span> <span>↔ C60</span></figcaption>
+      </figure>
+    </header>
+
+    <section class="rp-workbench" aria-label="Shader workbench">
+      <div class="rp-scope">
+        <div class="rp-cap">
+          <div><span class="rp-led" aria-hidden="true"></span><span data-rp-running>{initial.title}</span></div>
+          <button class="rp-test" type="button" data-rp-test aria-pressed="false" disabled>TestBeat <span>124 BPM</span></button>
+        </div>
+        <div class="rp-aperture" data-rp-aperture>
+          <canvas width="768" height="480" data-rp-stage role="img" aria-label="Live shader preview. Drag in the preview to pass mouse coordinates to the shader."></canvas>
+          <canvas width="176" height="176" class="rp-watermark" data-rp-watermark hidden aria-hidden="true"></canvas>
+          <p data-rp-fallback>Starting WebGL2…</p>
+          <span class="rp-drop-cue" aria-hidden="true">Drop to play audio</span>
+        </div>
+        <div class="rp-readout">
+          <span data-rp-status role="status">Starting WebGL2</span>
+          <span data-rp-fps aria-hidden="true">— fps</span>
+        </div>
+      </div>
+
+      <fieldset class="rp-controls" data-rp-controls disabled>
+        <legend>Scene & mix</legend>
+        <div class="rp-catalog">
+          <label for="rp-shader">Community shader <span>16 originals</span></label>
+          <select id="rp-shader" data-rp-shader>
+            {community.map(({id, title}) => <option value={id} selected={id === initial.id}>{title}</option>)}
+          </select>
+          <p data-rp-description>{initial.description}</p>
+        </div>
+        <div class="rp-mix">
+          <label>Beat recipe
+            <select data-rp-recipe>
+              {recipes.map(([value, id, label]) => <option value={value} data-recipe={id} selected={id === "soft-glow"}>{label}</option>)}
+            </select>
+          </label>
+          <label>Visual style
+            <select data-rp-style>
+              <option value="-1">Off</option>
+              {styles.map((style, index) => <option value={index}>{style}</option>)}
+            </select>
+          </label>
+          <label class="rp-range" for="rp-strength"><span>Effect strength <output for="rp-strength" data-rp-strength-value>70%</output></span>
+            <input id="rp-strength" data-rp-strength type="range" min="0" max="100" value="70" />
+          </label>
+          <label class="rp-range" for="rp-brightness"><span>Brightness <output for="rp-brightness" data-rp-brightness-value>100%</output></span>
+            <input id="rp-brightness" data-rp-brightness type="range" min="0" max="100" value="100" />
+          </label>
+        </div>
+        <div class="rp-view-options">
+          <button type="button" data-rp-motion>Pause motion</button>
+          <label><input type="checkbox" data-rp-stamp /> Watermark</label>
+        </div>
+      </fieldset>
+    </section>
+
+    <fieldset class="rp-transport" data-rp-transport disabled>
+      <legend>Audio input</legend>
+      <div class="rp-transport-row">
+        <div class="rp-actions">
+          <button type="button" data-rp-file-button>Open audio file</button>
+          <input type="file" data-rp-file accept=".wav,.mp3,.ogg,audio/wav,audio/mpeg,audio/ogg" hidden />
+          <button type="button" data-rp-play hidden>Play audio</button>
+          <button type="button" data-rp-mic aria-pressed="false">Microphone</button>
+          <button type="button" data-rp-stop disabled>Stop audio</button>
+        </div>
+        <div class="rp-meter" aria-hidden="true">
+          <span>Bass</span><canvas width="208" height="36" data-rp-meter></canvas><span>Treble</span>
+        </div>
+      </div>
+      <p class="rp-audio-status" data-rp-audio-status role="status">No audio source</p>
+      <p class="rp-help">TestBeat is silent. Open or drop a WAV, MP3 or OGG to play it locally. Microphone input isn’t played back or sent anywhere. Strobe and Impact flash can cause flashes.</p>
+    </fieldset>
+
+    <details class="rp-editor" data-rp-editor>
+      <summary><span>GLSL editor</span><span class="rp-editor-hint">Live compile / single pass</span></summary>
+      <div class="rp-editor-body">
+        <p id="rp-editor-help">Edit or paste a Shadertoy <code>mainImage</code> shader. <code>iChannel0</code> is a 512×2 texture: FFT on row 0, waveform on row 1. Other channels are empty. Buffer passes aren’t supported.</p>
+        <label for="rp-source">Fragment shader source</label>
+        <textarea id="rp-source" data-rp-source aria-describedby="rp-editor-help rp-compile-log" spellcheck="false" autocapitalize="off" autocomplete="off" rows="14" disabled>{initial.source}</textarea>
+        <div class="rp-editor-actions">
+          <button type="button" data-rp-compile disabled>Compile now</button>
+          <button type="button" data-rp-reset disabled>Restore original</button>
+          <p data-rp-compile-status role="status">Edits compile as you type. Failed edits leave the preview running.</p>
+        </div>
+        <pre id="rp-compile-log" data-rp-log hidden></pre>
+      </div>
+    </details>
+    <noscript><p class="rp-help">Enable JavaScript to run the playground. The desktop project and shader sources are linked below.</p></noscript>
+
+    <section class="rp-desktop" aria-labelledby="rp-desktop-heading">
+      <div>
+        <h2 id="rp-desktop-heading">Run on your Linux desktop</h2>
+        <p>RunePaper manages shader wallpapers and screensavers on Wayland. The browser playground also works in a WebGL2 browser on X11; the native wallpaper integration is Wayland-only.</p>
+        <a class="action-button" href={repo}>RunePaper on GitHub</a>
+      </div>
+      <div class="rp-kit">
+        <code>nix run github:bigFin/runepaper</code>
+        <nav aria-label="Related desktop projects">
+          {["papertoy", "paperpipes", "paperdrop", "paperx"].map((name) => <a href={`https://github.com/bigFin/${name}`}>{name}</a>)}
+        </nav>
+      </div>
+    </section>
+
+    <p class="rp-credit">
+      The 16 Community shaders and emblem are by RunePaper.
+      Effects and TestBeat are adapted from <a href="https://github.com/bigFin/papertoy/tree/63e767b873464a51380ec0501e642dd1d085d5d0">papertoy</a>.
+      <a href={`${base}runepaper-assets/GPL-3.0.txt`}>GPL-3.0-only</a> · <a href={`${base}runepaper-assets/source.txt`} download="runepaper-studio-source.txt">Studio source</a>
+    </p>
+  </article>
+</BaseLayout>
+
+<script>
+  import { mountStudio } from "../lib/runepaper/studio";
+  const studio = document.querySelector<HTMLElement>("[data-runepaper]");
+  if (studio) mountStudio(studio);
+</script>
+
+<style>
+  .rp { background: var(--paper); padding: clamp(1.2rem, 4vw, 2.8rem) var(--page-inset); }
+  .rp-intro { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.8rem; }
+  h1 { font-size: clamp(2.45rem, 6vw, var(--type-display)); margin: .3rem 0 .25rem; line-height: 1; }
+  .rp-intro p { color: var(--muted); max-width: 47ch; margin: .65rem 0 0; line-height: 1.48; }
+  .rp-insignia { flex: 0 0 auto; margin: 0; text-align: center; color: var(--muted); font: .67rem var(--font-code); }
+  .rp-insignia canvas { width: 5.5rem; height: 5.5rem; display: block; margin: 0 auto; }
+  .rp-workbench { display: grid; grid-template-columns: minmax(0, 2.5fr) minmax(14.5rem, 1fr); gap: 1.15rem; align-items: start; }
+  .rp-scope { min-width: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 1px 0 var(--bevel-highlight); }
+  .rp-cap, .rp-readout { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .42rem .7rem; }
+  .rp-cap { font-weight: 600; font-size: .95rem; }
+  .rp-cap > div { display: flex; align-items: baseline; gap: .45rem; }
+  .rp-readout { font: .71rem/1.45 var(--font-code); color: var(--muted); }
+  [data-rp-fps], .rp-test { flex: none; }
+  .rp-led { display: inline-block; width: .47rem; height: .47rem; flex: none; border-radius: 50%; background: var(--muted); }
+  .rp[data-state="live"] .rp-led { background: var(--signal); box-shadow: 0 0 9px color-mix(in srgb, var(--signal) 55%, transparent); }
+  .rp-aperture { position: relative; aspect-ratio: 16 / 9; isolation: isolate; overflow: hidden; border-block: 1px solid var(--border-strong); background: #0a1313; color: #d5e5d7; }
+  [data-rp-stage] { position: absolute; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  [data-rp-fallback], .rp-drop-cue { position: absolute; inset: 0; place-content: center; text-align: center; padding: 1rem; margin: 0; pointer-events: none; }
+  [data-rp-fallback]:not([hidden]) { display: grid; background: #0a1313; }
+  .rp-drop-cue { display: none; background: #0a1313d9; font-weight: 600; outline: 1px dashed #b8d7bf; outline-offset: -.65rem; }
+  .rp[data-dropping] .rp-drop-cue { display: grid; }
+  .rp-watermark { position: absolute; width: clamp(3rem, 14%, 5rem); height: auto; right: .4rem; bottom: .35rem; opacity: .72; pointer-events: none; filter: drop-shadow(0 1px 2px #000); }
+  fieldset { margin: 0; min-inline-size: 0; border: 1px solid var(--border); padding: .5rem .8rem .75rem; border-radius: var(--radius-md); }
+  legend { padding: 0 .32rem; font: 1.12rem/1.25 var(--font-heading); color: var(--text); }
+  .rp-controls { display: grid; gap: .65rem; }
+  .rp label { color: var(--text); font-size: .875rem; font-weight: 600; }
+  .rp label span, .rp-catalog p, .rp-help, .rp-credit, .rp-editor-hint { color: var(--muted); font-weight: 400; }
+  .rp-catalog label, .rp-range > span { display: flex; justify-content: space-between; gap: .4rem; }
+  .rp-catalog label span { font-size: .78rem; }
+  .rp-catalog p { font-size: .85rem; line-height: 1.35; margin: .4rem 0 0; min-height: 2.3em; }
+  .rp-mix { display: grid; gap: .5rem; }
+  .rp button, .rp select { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); background: var(--surface-raised); min-height: 2.35rem; }
+  .rp button { padding: .22rem .6rem; cursor: pointer; font-size: .87rem; }
+  .rp button:disabled { cursor: default; opacity: .58; }
+  .rp button:hover:not(:disabled) { border-color: var(--accent); }
+  .rp button[aria-pressed="true"] { border-color: var(--signal); box-shadow: inset 0 -2px var(--signal); }
+  .rp select { display: block; width: 100%; padding: .16rem 1.1rem .16rem .4rem; margin-top: .12rem; font-size: .9rem; }
+  .rp-range output { color: var(--muted); font: .76rem/1.8 var(--font-code); }
+  .rp input:is([type="range"], [type="checkbox"]) { accent-color: var(--accent); }
+  .rp-range input { display: block; width: 100%; margin: 0; min-height: 1.4rem; }
+  .rp-view-options { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .6rem; }
+  .rp-view-options label { display: inline-flex; align-items: center; min-height: 2.35rem; gap: .25rem; cursor: pointer; }
+  .rp-transport { margin-top: 1rem; }
+  .rp-transport-row, .rp-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
+  .rp-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .rp button.rp-test { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .rp button.rp-test:hover:not(:disabled) { background: var(--accent-hover); }
+  .rp button.rp-test[aria-pressed="true"] { outline: 1px solid var(--signal); outline-offset: 1px; }
+  .rp-test span { font: .67rem var(--font-code); margin-left: .25rem; }
+  .rp-meter { display: flex; align-items: center; gap: .35rem; color: var(--muted); font: .65rem var(--font-code); }
+  .rp-meter canvas { width: 6.5rem; height: 1.125rem; color: var(--accent); }
+  .rp-audio-status { margin: .42rem 0 .1rem; font-size: .9rem; }
+  .rp-help { font-size: .85rem; margin: .1rem 0 0; line-height: 1.4; }
+  .rp-editor { margin-top: 1rem; border-block: 1px solid var(--border-strong); }
+  .rp-editor summary { padding: .55rem .25rem; cursor: pointer; font-weight: 600; }
+  .rp-editor-hint { margin-left: .5rem; font-size: .82rem; }
+  .rp-editor-body { padding: 0 .25rem .75rem; }
+  .rp-editor-body p { font-size: .875rem; color: var(--muted); margin: .45rem 0; }
+  .rp textarea, .rp pre { display: block; width: 100%; font: .83rem/1.55 var(--font-code); background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); padding: .65rem; tab-size: 4; }
+  .rp textarea { resize: vertical; min-height: 8rem; white-space: pre; overflow: auto; }
+  .rp textarea[aria-invalid="true"] { border-color: var(--accent); }
+  .rp-editor-actions { justify-content: start; margin-top: .55rem; }
+  .rp pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 13rem; overflow: auto; }
+  .rp [hidden] { display: none; }
+  .rp-desktop { display: grid; grid-template-columns: 1.25fr 1fr; gap: .65rem 1.25rem; align-items: center; padding: 1.75rem 0 1rem; }
+  .rp-desktop h2 { margin: 0; font-size: var(--type-label); }
+  .rp-desktop p { font-size: .92rem; line-height: 1.5; color: var(--muted); margin: .4rem 0 .65rem; }
+  .rp-kit code { display: block; padding: .6rem .75rem; background: var(--surface); border-left: 2px solid var(--accent); font-size: .83rem; overflow-wrap: anywhere; }
+  .rp-kit nav { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .4rem; font-size: .85rem; }
+  .rp-credit { margin: .25rem 0 0; font-size: .8rem; line-height: 1.5; }
+  .rp :is(button, a, select, textarea, summary, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .rp button.rp-test:focus-visible { outline-offset: 4px; }
+  @media (max-width: 760px) {
+    .rp-workbench, .rp-desktop { grid-template-columns: minmax(0, 1fr); }
+    .rp-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .75rem; }
+    .rp-aperture { aspect-ratio: 8 / 5; }
+  }
+  @media (max-width: 420px) {
+    .rp-intro { align-items: start; }
+    .rp-insignia canvas { width: 3.5rem; height: 3.5rem; }
+    .rp-insignia figcaption { font-size: .58rem; }
+    .rp-insignia figcaption span { display: block; white-space: nowrap; }
+    .rp-cap { font-size: .83rem; }
+    .rp-readout { font-size: .64rem; }
+  }
+</style>

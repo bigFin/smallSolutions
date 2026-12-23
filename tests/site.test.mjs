@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
@@ -66,6 +67,63 @@ test("local links, fragments, images, scripts, and styles resolve under the conf
         assert.ok(readFileSync(path, "utf8").includes(`id="${id}"`), `${page}: missing fragment: ${value}`);
       }
     }
+  }
+});
+
+test("RunePaper Studio ships the original licensed catalog and a route-only browser runner", () => {
+  const studioPath = join(output, "runepaper/index.html");
+  const html = readFileSync(studioPath, "utf8");
+  const home = readFileSync(join(output, "index.html"), "utf8");
+  assert.ok(home.includes(`href="${base}runepaper/">RunePaper Studio</a>`));
+  assert.match(html, /data-background-autostart="false"/);
+  assert.doesNotMatch(home, /data-background-autostart=/);
+
+  const ids = ["DriftField", "JadeRibbons", "RuneDodeca", "SolarisRings", "TideCaustics", "EverforestMist",
+    "LiquidObsidian", "SynthGridHorizon", "BioluminescentReef", "SacredGeometry", "PrismCaustics", "VelvetAurora",
+    "AnalogWaves", "CosmicNebula", "EmeraldCathedral", "CyberRain"];
+  const picker = html.match(/<select\b[^>]*\bdata-rp-shader\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(picker, "shader picker is present at build time");
+  assert.deepEqual([...picker.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1]), ids);
+  const assets = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+\.js)"/g)].map((match) => match[1]);
+  const runner = assets.find((url) => url.startsWith(`${base}_astro/runepaper.`));
+  assert.ok(runner, "studio script is bundled as a local asset");
+  const script = readFileSync(join(output, runner.slice(base.length)), "utf8");
+  for (const id of ids) assert.match(script, new RegExp(`"?id"?:\s*"${id}"`), `${id} is in the browser bundle`);
+  for (const page of pages.filter((file) => file !== studioPath)) {
+    assert.ok(!readFileSync(page, "utf8").includes(runner), "studio code is not loaded on other pages");
+  }
+
+  const license = readFileSync(join(output, "runepaper-assets/GPL-3.0.txt"), "utf8");
+  assert.match(license, /GNU GENERAL PUBLIC LICENSE\s+Version 3/);
+  const source = readFileSync(join(output, "runepaper-assets/source.txt"), "utf8");
+  assert.match(source, /^Modified 2026-12-23 for the browser:/m);
+  const catalog = JSON.parse(source.match(/===== src\/lib\/runepaper\/community\.json =====\n([\s\S]*?)\n=====/)?.[1]);
+  assert.deepEqual(catalog.map(({ id }) => id), ids);
+  assert.ok(catalog.every(({ author, license, source }) => author === "RunePaper" && license === "GPL-3.0-only" &&
+    /SPDX-License-Identifier: GPL-3.0-only/.test(source) && /void mainImage\(/.test(source)));
+  // Concatenated source bytes, in catalog order, copied from RunePaper aa2a10e7.
+  assert.equal(createHash("sha256").update(catalog.map(({ source }) => source).join("")).digest("hex"),
+    "450af61bb8b5b548304e899d40777474325c7e1fb073d18976b9a442f4e7784a");
+  for (const file of ["audio.ts", "emblem.ts", "recipes.glsl", "renderer.ts", "studio.ts", "visuals.glsl"]) {
+    assert.ok(source.includes(`===== src/lib/runepaper/${file} =====`));
+  }
+});
+
+test("RunePaper exposes all recipes and styles, and its audio controls start off", () => {
+  const html = readFileSync(join(output, "runepaper/index.html"), "utf8");
+  assert.deepEqual([...html.matchAll(/data-recipe="([^"]+)"/g)].map((match) => match[1]), ["off", "soft-glow", "pulse-zoom",
+    "heat-shift", "impact-flash", "shock-ring", "prism-bloom", "bass-ripple", "kaleido-pulse", "film-grain", "radial-blur"]);
+  const style = html.match(/<select\b[^>]*\bdata-rp-style\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(style);
+  assert.deepEqual([...style.matchAll(/>([^<>]+)<\/option>/g)].map((match) => match[1]),
+    ["Off", "Blend", "Pulse", "Drift", "Strobe", "Heat", "Aurora", "Liquid", "Prism", "Vortex"]);
+  assert.match(html, /data-rp-test aria-pressed="false"/);
+  assert.match(html, /data-rp-mic aria-pressed="false"/);
+  assert.match(html, /data-rp-stop disabled/);
+  assert.match(html, /data-rp-watermark hidden/);
+  assert.match(html, /nix run github:bigFin\/runepaper/);
+  for (const repo of ["runepaper", "papertoy", "paperpipes", "paperdrop", "paperx"]) {
+    assert.ok(html.includes(`href="https://github.com/bigFin/${repo}"`));
   }
 });
 
