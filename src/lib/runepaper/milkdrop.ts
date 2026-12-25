@@ -109,12 +109,12 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
   float mid = uAudioBands.z;
   float treble = uAudioBands.w;
   float beat = uAudioState.x;
-  float active = uAudioState.y;
+  float audioActive = uAudioState.y;
   float impact = uAudioVisualizer.x;
   float energy = uAudioVisualizer.y;
   float drive = uAudioVisualizer.z;
 
-  float motion = mix(0.55, 1.0, active);
+  float motion = mix(0.55, 1.0, audioActive);
   float angleNorm = fract(a / TAU + 1.0);
   float wave = sampleWave(angleNorm);
   float fft = sampleFft(clamp(r * 0.85, 0.0, 1.0));
