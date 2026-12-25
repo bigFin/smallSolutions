@@ -4,6 +4,16 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  defaultPreset,
+  formatPresetHash,
+  parsePresetHash,
+  pipeCameras,
+  pipeJoints,
+  pipeThemes,
+  resolvePresetHash,
+} from "../src/lib/runepaper/presets.ts";
+import { ClipRecorder } from "../src/lib/runepaper/recorder.ts";
 
 const output = fileURLToPath(new URL("../dist/", import.meta.url));
 const base = `${(process.env.PUBLIC_SITE_BASE || "/").replace(/\/$/, "")}/`;
@@ -104,8 +114,252 @@ test("RunePaper Studio ships the original licensed catalog and a route-only brow
   // Concatenated source bytes, in catalog order, copied from RunePaper aa2a10e7.
   assert.equal(createHash("sha256").update(catalog.map(({ source }) => source).join("")).digest("hex"),
     "450af61bb8b5b548304e899d40777474325c7e1fb073d18976b9a442f4e7784a");
-  for (const file of ["audio.ts", "emblem.ts", "recipes.glsl", "renderer.ts", "studio.ts", "visuals.glsl"]) {
-    assert.ok(source.includes(`===== src/lib/runepaper/${file} =====`));
+  for (const file of ["audio.ts", "emblem.ts", "pipes.ts", "presets.ts", "recipes.glsl", "recorder.ts", "renderer.ts", "studio.ts", "visuals.glsl"]) {
+    assert.ok(source.includes(`===== src/lib/runepaper/${file} =====`), `source.txt includes ${file}`);
+  }
+});
+
+test("RunePaper ships the 3D Pipes WebGL2 engine, Theater Mode, preset links, and WebM clip recorder", () => {
+  const html = readFileSync(join(output, "runepaper/index.html"), "utf8");
+  assert.match(html, /data-rp-engine="glsl" aria-pressed="true"/);
+  assert.match(html, /data-rp-engine="pipes" aria-pressed="false"/);
+  assert.match(html, /<canvas\b[^>]*\bdata-rp-pipes\b[^>]*\bhidden\b/);
+  assert.match(html, /data-rp-pipes-panel\b[^>]*\bhidden\b/);
+
+  const themePicker = html.match(/<select\b[^>]*\bdata-rp-pipes-theme\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(themePicker, "3D Pipes theme picker is present");
+  assert.deepEqual(
+    [...themePicker.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]),
+    ["classic", "everforest", "cyber", "nord", "jade", "copper", "sunset", "tokyo", "vapor"],
+  );
+  assert.deepEqual(pipeThemes.map(([id]) => id),
+    ["classic", "everforest", "cyber", "nord", "jade", "copper", "sunset", "tokyo", "vapor"]);
+
+  const jointPicker = html.match(/<select\b[^>]*\bdata-rp-pipes-joints\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(jointPicker, "3D Pipes joint style picker is present");
+  assert.deepEqual([...jointPicker.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), ["classic", "mixed", "teapot"]);
+  assert.deepEqual(pipeJoints.map(([id]) => id), ["classic", "mixed", "teapot"]);
+
+  const cameraPicker = html.match(/<select\b[^>]*\bdata-rp-pipes-camera\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(cameraPicker, "3D Pipes camera mode picker is present");
+  assert.deepEqual([...cameraPicker.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), ["orbit", "drift", "static"]);
+  assert.deepEqual(pipeCameras.map(([id]) => id), ["orbit", "drift", "static"]);
+
+  assert.match(html, /data-rp-pipes-wireframe/);
+  assert.match(html, /data-rp-pipes-audio\b[^>]*\bchecked\b/);
+  assert.match(html, /data-rp-pipes-reset/);
+
+  // Theater / Zen mode controls
+  assert.match(html, /data-rp-theater\b[^>]*aria-pressed="false"/);
+  assert.match(html, /data-rp-theater-exit\b[^>]*\bhidden\b/);
+
+  // Shareable preset link + toast + WebM clip recorder controls
+  assert.match(html, /data-rp-copy-link/);
+  assert.match(html, /data-rp-toast\b[^>]*\bhidden\b/);
+  assert.match(html, /data-rp-record\b[^>]*aria-pressed="false"/);
+  assert.match(html, /data-rp-record-note\b[^>]*\bhidden\b/);
+
+  // Inspect bundled client script for engine, recorder, and theater wiring
+  const assets = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+\.js)"/g)].map((match) => match[1]);
+  const runner = assets.find((url) => url.startsWith(`${base}_astro/runepaper.`));
+  assert.ok(runner);
+  const script = readFileSync(join(output, runner.slice(base.length)), "utf8");
+  assert.match(script, /captureStream\(60\)/, "recorder captures 60fps canvas stream");
+  assert.match(script, /MediaRecorder/, "recorder uses MediaRecorder");
+  assert.match(script, /video\/webm/, "recorder targets video/webm");
+  assert.match(script, /rp-theater-lock/, "theater mode toggles viewport scroll lock");
+  assert.match(script, /Clip recording cancelled on engine switch/, "engine switch cancels active clip recording");
+  assert.match(script, /deleteVertexArray/, "PipesRenderer.dispose() releases WebGL VAOs and buffers");
+});
+
+test("RunePaper preset URL hash round-trips cleanly and sanitizes unknown or malicious params", () => {
+  const glslHash = formatPresetHash({
+    ...defaultPreset,
+    engine: "glsl",
+    shader: "CyberRain",
+    recipe: "prism-bloom",
+    style: "aurora",
+    strength: 85,
+    brightness: 90,
+    watermark: true,
+  });
+  assert.equal(glslHash, "#engine=glsl&shader=CyberRain&recipe=prism-bloom&style=aurora&strength=85&brightness=90&watermark=1");
+  assert.deepEqual(parsePresetHash(glslHash), {
+    engine: "glsl",
+    shader: "CyberRain",
+    recipe: "prism-bloom",
+    style: "aurora",
+    strength: 85,
+    brightness: 90,
+    watermark: true,
+  });
+
+  const pipesHash = formatPresetHash({
+    ...defaultPreset,
+    engine: "pipes",
+    theme: "everforest",
+    joints: "teapot",
+    camera: "drift",
+    wireframe: true,
+    pipesAudio: false,
+    brightness: 80,
+  });
+  assert.equal(pipesHash, "#engine=pipes&theme=everforest&joints=teapot&camera=drift&wireframe=1&audio=0&brightness=80");
+  assert.deepEqual(parsePresetHash(pipesHash), {
+    engine: "pipes",
+    theme: "everforest",
+    joints: "teapot",
+    camera: "drift",
+    wireframe: true,
+    pipesAudio: false,
+    brightness: 80,
+  });
+
+  // Unknown, malformed, out-of-range, and malicious values are safely ignored
+  const hostile = "#engine=evil&shader=<script>alert(1)</script>&recipe=../../etc&style=Aurora&theme=vapor&joints=teapot&camera=bogus&strength=999&brightness=-5&wireframe=yes&__proto__=polluted&constructor=bad&unknown=1";
+  const parsed = parsePresetHash(hostile);
+  assert.deepEqual(parsed, { style: "aurora", theme: "vapor", joints: "teapot" });
+  assert.equal(({}).polluted, undefined);
+  assert.deepEqual(parsePresetHash(`#${"a=1&".repeat(200)}`), {});
+  assert.deepEqual(parsePresetHash("#not-a-query"), {});
+
+  // Resolving a minimal preset resets omitted optional fields to canonical defaults
+  const minimalPipes = resolvePresetHash("#engine=pipes&theme=nord");
+  assert.deepEqual(minimalPipes, {
+    ...defaultPreset,
+    engine: "pipes",
+    theme: "nord",
+    joints: "mixed",
+    camera: "orbit",
+    wireframe: false,
+    pipesAudio: true,
+    brightness: 100,
+    watermark: false,
+  });
+
+  const minimalGlsl = resolvePresetHash("#engine=glsl&shader=CyberRain&recipe=prism-bloom");
+  assert.deepEqual(minimalGlsl, {
+    ...defaultPreset,
+    engine: "glsl",
+    shader: "CyberRain",
+    recipe: "prism-bloom",
+    style: "off",
+    strength: 75,
+    brightness: 100,
+    watermark: false,
+  });
+
+  assert.equal(resolvePresetHash("#unknown=1"), null);
+  assert.equal(resolvePresetHash(""), null);
+});
+
+test("ClipRecorder cleans stream tracks on constructor error and isolates overlapping sessions", () => {
+  const saved = [];
+  const errors = [];
+  const states = [];
+  const streams = [];
+  const recorders = [];
+  let shouldThrowCtor = false;
+
+  const orig = {
+    MediaRecorder: globalThis.MediaRecorder,
+    HTMLCanvasElement: globalThis.HTMLCanvasElement,
+    document: globalThis.document,
+    createObjectURL: URL.createObjectURL,
+    revokeObjectURL: URL.revokeObjectURL,
+  };
+
+  class MockCanvas {
+    constructor() { this.width = 0; this.height = 0; }
+    getContext() {
+      return { clearRect() {}, drawImage() {}, save() {}, restore() {} };
+    }
+    captureStream() {
+      let stopped = false;
+      const track = { get stopped() { return stopped; }, stop() { stopped = true; } };
+      const stream = { track, getTracks() { return [track]; } };
+      streams.push(stream);
+      return stream;
+    }
+  }
+
+  class MockMediaRecorder {
+    static isTypeSupported(mime) { return mime === "video/webm"; }
+    constructor(stream) {
+      if (shouldThrowCtor) throw new Error("codec init failed");
+      this.stream = stream;
+      this.state = "inactive";
+      this.ondataavailable = null;
+      this.onerror = null;
+      this.onstop = null;
+      recorders.push(this);
+    }
+    start() { this.state = "recording"; }
+    stop() { this.state = "inactive"; }
+  }
+
+  try {
+    globalThis.HTMLCanvasElement = MockCanvas;
+    globalThis.MediaRecorder = MockMediaRecorder;
+    globalThis.document = {
+      createElement(tag) {
+        if (tag === "canvas") return new MockCanvas();
+        return { style: {}, click() {}, remove() {} };
+      },
+      body: { append() {} },
+    };
+    URL.createObjectURL = () => "blob:test-clip";
+    URL.revokeObjectURL = () => {};
+
+    const sourceCanvas = { width: 320, height: 180 };
+    const recorder = new ClipRecorder({
+      onStateChange: (rec, rem) => states.push([rec, rem]),
+      onSaved: (file) => saved.push(file),
+      onError: (msg) => errors.push(msg),
+    });
+    assert.equal(recorder.supported, true);
+
+    // 1. MediaRecorder constructor failure must still stop captured stream tracks
+    shouldThrowCtor = true;
+    assert.equal(recorder.start(sourceCanvas, null, "broken"), false);
+    assert.equal(streams.length, 1);
+    assert.equal(streams[0].track.stopped, true, "stream track stopped when MediaRecorder constructor throws");
+    assert.equal(recorder.recording, false);
+    assert.equal(errors.length, 1);
+
+    // 2. Delayed async onstop from a cancelled session must not disturb a newer session
+    shouldThrowCtor = false;
+    assert.equal(recorder.start(sourceCanvas, null, "first"), true);
+    const firstRec = recorders[0];
+    const firstStream = streams[1];
+    firstRec.ondataavailable?.({ data: new Blob(["first-data"]) });
+    recorder.cancel();
+    assert.equal(firstStream.track.stopped, true);
+    assert.equal(recorder.recording, false);
+
+    assert.equal(recorder.start(sourceCanvas, null, "second"), true);
+    const secondRec = recorders[1];
+    const secondStream = streams[2];
+    secondRec.ondataavailable?.({ data: new Blob(["second-data"]) });
+
+    // Fire stale onstop from session 1 while session 2 is active
+    firstRec.onstop?.();
+    assert.equal(recorder.recording, true, "stale onstop does not stop newer recording session");
+    assert.equal(secondStream.track.stopped, false, "stale onstop does not stop newer stream tracks");
+    assert.deepEqual(saved, [], "cancelled session does not trigger download");
+
+    // Now stop session 2 normally and complete its onstop
+    recorder.stop();
+    secondRec.onstop?.();
+    assert.equal(recorder.recording, false);
+    assert.equal(secondStream.track.stopped, true);
+    assert.deepEqual(saved, ["runepaper-second-8s.webm"]);
+  } finally {
+    globalThis.MediaRecorder = orig.MediaRecorder;
+    globalThis.HTMLCanvasElement = orig.HTMLCanvasElement;
+    globalThis.document = orig.document;
+    URL.createObjectURL = orig.createObjectURL;
+    URL.revokeObjectURL = orig.revokeObjectURL;
   }
 });
 

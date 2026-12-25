@@ -2,23 +2,59 @@
 import community from "./community.json";
 import { AudioInput, type Signal } from "./audio";
 import { Renderer, type Look, type Mouse } from "./renderer";
+import { PipesRenderer, type PipesOptions } from "./pipes";
 import { Emblem } from "./emblem";
-import { initialShader, recipes } from "./options";
+import { ClipRecorder } from "./recorder";
+import {
+  formatPresetHash,
+  initialShader,
+  pipeThemes,
+  recipeBySlug,
+  recipeByValue,
+  recipes,
+  resolvePresetHash,
+  styleSlugFromValue,
+  styleValueFromSlug,
+  type EngineId,
+  type PipeCameraMode,
+  type PipeJointStyle,
+  type PipeThemeId,
+  type PresetState,
+} from "./presets";
 
 type Scene = (typeof community)[number];
 const shaders = new Map(community.map((scene) => [scene.id, scene]));
+const themeLabels = new Map<string, string>(pipeThemes.map(([id, label]) => [id, label]));
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
 
 export function mountStudio(root: HTMLElement) {
   const get = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-rp-${name}]`)!;
-  const stage = get<HTMLCanvasElement>("stage"), aperture = get("aperture");
+  const stage = get<HTMLCanvasElement>("stage"), pipesCanvas = get<HTMLCanvasElement>("pipes");
+  const aperture = get("aperture");
   const fallback = get("fallback"), status = get("status"), fps = get("fps"), running = get("running");
+  const toast = get("toast");
   const controls = get<HTMLFieldSetElement>("controls"), transport = get<HTMLFieldSetElement>("transport");
+  const glslPanel = get("glsl-panel"), pipesPanel = get("pipes-panel");
+  const engineButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rp-engine]"));
   const picker = get<HTMLSelectElement>("shader"), description = get("description");
   const recipe = get<HTMLSelectElement>("recipe"), style = get<HTMLSelectElement>("style");
   const strength = get<HTMLInputElement>("strength"), brightness = get<HTMLInputElement>("brightness");
   const strengthValue = get("strength-value"), brightnessValue = get("brightness-value");
+  const pipesTheme = get<HTMLSelectElement>("pipes-theme"), pipesJoints = get<HTMLSelectElement>("pipes-joints");
+  const pipesCamera = get<HTMLSelectElement>("pipes-camera");
+  const pipesWireframe = get<HTMLInputElement>("pipes-wireframe"), pipesAudio = get<HTMLInputElement>("pipes-audio");
+  const pipesReset = get<HTMLButtonElement>("pipes-reset");
   const motion = get<HTMLButtonElement>("motion"), stamp = get<HTMLInputElement>("stamp");
+  const theaterBtn = get<HTMLButtonElement>("theater"), theaterExit = get<HTMLButtonElement>("theater-exit");
+  const copyLinkBtn = get<HTMLButtonElement>("copy-link");
+  const recordBtn = get<HTMLButtonElement>("record"), recordNote = get("record-note");
   const emblemCanvas = get<HTMLCanvasElement>("emblem"), watermark = get<HTMLCanvasElement>("watermark");
   const meter = get<HTMLCanvasElement>("meter"), meterCtx = meter.getContext("2d");
   const test = get<HTMLButtonElement>("test"), mic = get<HTMLButtonElement>("mic"), stop = get<HTMLButtonElement>("stop");
@@ -31,14 +67,89 @@ export function mountStudio(root: HTMLElement) {
   const emblem = new Emblem(emblemCanvas, watermark);
   const mouse: Mouse = { x: 0, y: 0, startX: 0, startY: 0, held: false, clicked: false };
   const drafts = new Map<string, string>(), accepted = new Map<string, string>(), errors = new Map<string, string>();
+
+  let engine: EngineId = "glsl";
   let selected = shaders.get(initialShader)!;
   let liveSource = selected.source;
   let renderer: Renderer | undefined;
+  let pipes: PipesRenderer | undefined;
   let draftPending = false;
   let paused = reduced.matches, visible = true, emblemVisible = true, meterVisible = true, away = false;
-  let last = 0, next = 0, emblemClock = 0, lastEmblem = -Infinity, frameID = 0, timer = 0;
+  let theater = false;
+  let last = 0, next = 0, emblemClock = 0, lastEmblem = -Infinity, frameID = 0, timer = 0, toastTimer = 0;
   let drawSize = 1280, fpsFrames = 0, fpsSince = 0, slowWindows = 0, fastWindows = 0;
   let dirty = true, dark = true, meterColor = "#8ab994", dropDepth = 0;
+  let hashDirty = Boolean(window.location.hash && window.location.hash.includes("="));
+
+  function showToast(text: string) {
+    clearTimeout(toastTimer);
+    toast.textContent = text;
+    toast.hidden = false;
+    toastTimer = window.setTimeout(() => {
+      toast.hidden = true;
+      toast.textContent = "";
+    }, 2600);
+  }
+
+  function activeCanvas() {
+    return engine === "pipes" ? pipesCanvas : stage;
+  }
+
+  function hasActiveEngine() {
+    return engine === "pipes" ? Boolean(pipes) : Boolean(renderer);
+  }
+
+  function currentPreset(): PresetState {
+    const recipeEntry = recipeByValue(Number(recipe.value));
+    return {
+      engine,
+      shader: selected.id,
+      recipe: recipeEntry ? recipeEntry[1] : "soft-glow",
+      style: styleSlugFromValue(Number(style.value)),
+      strength: Number(strength.value),
+      brightness: Number(brightness.value),
+      theme: pipesTheme.value as PipeThemeId,
+      joints: pipesJoints.value as PipeJointStyle,
+      camera: pipesCamera.value as PipeCameraMode,
+      wireframe: pipesWireframe.checked,
+      pipesAudio: pipesAudio.checked,
+      watermark: stamp.checked,
+    };
+  }
+
+  function syncHash(force = false) {
+    if (!force && !hashDirty) return;
+    hashDirty = true;
+    const nextHash = formatPresetHash(currentPreset());
+    if (window.location.hash !== nextHash) {
+      try {
+        history.replaceState(null, "", nextHash);
+      } catch {
+        // Ignore restricted history contexts.
+      }
+    }
+  }
+
+  const recorder = new ClipRecorder({
+    onStateChange(recording, remaining) {
+      recordBtn.setAttribute("aria-pressed", String(recording));
+      recordBtn.textContent = recording ? `Stop clip (${remaining}s)` : "Record 8s clip";
+      if (recording) invalidate();
+    },
+    onSaved(filename) {
+      showToast(`Saved ${filename}`);
+    },
+    onError(text) {
+      showToast(text);
+    },
+  });
+
+  if (!recorder.supported) {
+    recordBtn.disabled = true;
+    recordBtn.title = "Clip recording requires MediaRecorder (WebM) support in this browser.";
+    recordNote.textContent = "Clip recording is unavailable in this browser (MediaRecorder WebM unsupported).";
+    recordNote.hidden = false;
+  }
 
   const audio = new AudioInput(() => {
     test.setAttribute("aria-pressed", String(audio.mode === "test"));
@@ -52,20 +163,38 @@ export function mountStudio(root: HTMLElement) {
     invalidate();
   });
 
+  function updateRunningLabel() {
+    if (engine === "pipes") {
+      const label = themeLabels.get(pipesTheme.value) ?? "Classic";
+      const suffix = pipesJoints.value === "teapot" ? " · Utah Teapot" : "";
+      running.textContent = `3D Pipes · ${label}${suffix}`;
+    } else {
+      running.textContent = liveSource === selected.source ? selected.title : `${selected.title} / edited`;
+    }
+  }
+
   function markStatus() {
-    if (!renderer) return;
+    if (!hasActiveEngine()) return;
     root.dataset.state = paused ? "paused" : "live";
-    status.textContent = paused ? "Motion paused" : "Renderer running";
+    status.textContent = paused ? "Motion paused" : engine === "pipes" ? "3D Pipes running" : "Renderer running";
     motion.textContent = paused ? "Play motion" : "Pause motion";
     if (paused) fps.textContent = "Still";
   }
 
   function setEnabled(enabled: boolean) {
-    controls.disabled = transport.disabled = test.disabled = source.disabled = compile.disabled = reset.disabled = !enabled;
+    controls.disabled = transport.disabled = test.disabled = theaterBtn.disabled = !enabled;
+    source.disabled = compile.disabled = reset.disabled = !enabled;
+    recordBtn.disabled = !enabled || !recorder.supported;
   }
 
   function showFailure(text: string) {
-    renderer = undefined;
+    if (engine === "pipes") {
+      pipes?.dispose();
+      pipes = undefined;
+    } else {
+      renderer = undefined;
+    }
+    recorder.cancel();
     audio.stop();
     setEnabled(false);
     root.dataset.state = "unavailable";
@@ -75,28 +204,153 @@ export function mountStudio(root: HTMLElement) {
     fallback.textContent = text;
   }
 
-  function initialize() {
+  function ensureGlsl(): boolean {
+    if (renderer) return true;
     try {
       const nextRenderer = new Renderer(stage);
       nextRenderer.replace(liveSource);
       renderer = nextRenderer;
+      if (draftPending) compileDraft();
+      return true;
+    } catch (error) {
+      showFailure(message(error));
+      return false;
+    }
+  }
+
+  function ensurePipes(): boolean {
+    if (pipes) return true;
+    try {
+      pipes = new PipesRenderer(pipesCanvas);
+      return true;
+    } catch (error) {
+      showFailure(message(error));
+      return false;
+    }
+  }
+
+  function setEngine(nextEngine: EngineId, fromUser = false) {
+    if (nextEngine !== engine && recorder.recording) {
+      recorder.cancel();
+      showToast("Clip recording cancelled on engine switch");
+    }
+    engine = nextEngine;
+    for (const btn of engineButtons) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.rpEngine === engine));
+    }
+    const isPipes = engine === "pipes";
+    stage.hidden = isPipes;
+    pipesCanvas.hidden = !isPipes;
+    glslPanel.hidden = isPipes;
+    pipesPanel.hidden = !isPipes;
+    editor.hidden = isPipes;
+    updateRunningLabel();
+
+    const ok = isPipes ? ensurePipes() : ensureGlsl();
+    if (ok) {
       setEnabled(true);
       fallback.hidden = true;
       markStatus();
-      if (draftPending) compileDraft();
-    } catch (error) { showFailure(message(error)); }
+    }
+    resetClock();
+    if (fromUser) syncHash(true);
     invalidate();
+  }
+
+  function applyPresetHash(rawHash: string, live = false) {
+    const resolved = resolvePresetHash(rawHash);
+    if (!resolved) return;
+
+    const scene = shaders.get(resolved.shader);
+    if (scene) {
+      const changedShader = scene.id !== selected.id;
+      selected = scene;
+      liveSource = accepted.get(scene.id) ?? scene.source;
+      picker.value = scene.id;
+      source.value = drafts.get(scene.id) ?? liveSource;
+      description.textContent = scene.description;
+      if (live && renderer && changedShader) {
+        try {
+          renderer.replace(liveSource);
+        } catch {
+          // Leave existing shader running on invalid draft.
+        }
+      }
+    }
+
+    const recipeEntry = recipeBySlug(resolved.recipe);
+    if (recipeEntry) recipe.value = String(recipeEntry[0]);
+    style.value = String(styleValueFromSlug(resolved.style));
+    strength.value = String(resolved.strength);
+    strengthValue.textContent = `${resolved.strength}%`;
+    brightness.value = String(resolved.brightness);
+    brightnessValue.textContent = `${resolved.brightness}%`;
+
+    pipesTheme.value = resolved.theme;
+    pipesJoints.value = resolved.joints;
+    pipesCamera.value = resolved.camera;
+    pipesWireframe.checked = resolved.wireframe;
+    pipesAudio.checked = resolved.pipesAudio;
+    stamp.checked = resolved.watermark;
+    watermark.hidden = !stamp.checked;
+
+    if (live) {
+      setEngine(resolved.engine, false);
+    } else {
+      engine = resolved.engine;
+      updateRunningLabel();
+    }
+  }
+
+  function initialize() {
+    setEngine(engine, false);
   }
 
   stage.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
-    showFailure("WebGL stopped. The studio will restore the last working shader when the GPU reconnects. Reload if it doesn’t return.");
+    if (engine === "glsl") {
+      showFailure("WebGL stopped. The studio will restore the last working shader when the GPU reconnects. Reload if it doesn’t return.");
+    } else {
+      renderer = undefined;
+    }
   });
-  stage.addEventListener("webglcontextrestored", initialize);
+  stage.addEventListener("webglcontextrestored", () => {
+    renderer = undefined;
+    if (engine === "glsl") initialize();
+  });
+
+  pipesCanvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    if (engine === "pipes") {
+      showFailure("WebGL stopped. 3D Pipes will restore when the GPU reconnects.");
+    } else {
+      pipes?.dispose();
+      pipes = undefined;
+    }
+  });
+  pipesCanvas.addEventListener("webglcontextrestored", () => {
+    pipes = undefined;
+    if (engine === "pipes") initialize();
+  });
 
   function look(): Look {
-    return { recipe: Number(recipe.value), style: Number(style.value), strength: Number(strength.value) / 100,
-      brightness: Number(brightness.value) / 100 };
+    return {
+      recipe: Number(recipe.value),
+      style: Number(style.value),
+      strength: Number(strength.value) / 100,
+      brightness: Number(brightness.value) / 100,
+    };
+  }
+
+  function pipesOptions(): PipesOptions {
+    return {
+      theme: pipesTheme.value as PipeThemeId,
+      joints: pipesJoints.value as PipeJointStyle,
+      camera: pipesCamera.value as PipeCameraMode,
+      wireframe: pipesWireframe.checked,
+      audioReactive: pipesAudio.checked,
+      brightness: Number(brightness.value) / 100,
+    };
   }
 
   function drawMeter(s: Signal) {
@@ -105,7 +359,6 @@ export function mountStudio(root: HTMLElement) {
     meterCtx.fillStyle = meterColor;
     const bands = [s.bass, s.mid, s.treble];
     for (let i = 0; i < 25; i++) {
-      // A broad, slowly falling spectrum is easier to read at this scale than 512 bars.
       const bin = i / 24;
       const x = (i + 0.5) * meter.width / 25;
       const value = Math.max(bands[Math.floor(i / 9)] * 0.3, audio.hasTexture ? audio.pixels[Math.round(bin ** 2 * 215)] / 255 : 0);
@@ -124,15 +377,15 @@ export function mountStudio(root: HTMLElement) {
     fps.textContent = `${Math.min(60, Math.round(rate))} fps`;
     fpsFrames = 0;
     fpsSince = now;
+    const maxEdge = theater ? 1920 : 1280;
     slowWindows = rate < 49 ? slowWindows + 1 : 0;
     fastWindows = rate > 57 ? fastWindows + 1 : 0;
+    const targetCanvas = activeCanvas();
     if (slowWindows >= 2) {
-      // Aim for 60 Hz by trading some resolution on slower GPUs. Do not drop
-      // below 480 px on the longest edge; the scope's readout shows real FPS.
-      drawSize = Math.max(480, Math.min(drawSize, Math.max(stage.width, stage.height)) * 0.8);
+      drawSize = Math.max(480, Math.min(drawSize, Math.max(targetCanvas.width, targetCanvas.height)) * 0.8);
       slowWindows = 0;
-    } else if (fastWindows >= 8 && drawSize < 1280) {
-      drawSize = Math.min(1280, drawSize * 1.16);
+    } else if (fastWindows >= 8 && drawSize < maxEdge) {
+      drawSize = Math.min(maxEdge, drawSize * 1.16);
       fastWindows = 0;
     }
   }
@@ -146,27 +399,38 @@ export function mountStudio(root: HTMLElement) {
   function frame(now: number) {
     frameID = 0;
     if (away || document.hidden) return;
-    const moving = !paused && (emblemVisible || Boolean(renderer && (visible || meterVisible && audio.hasTexture)));
+    const activeReady = hasActiveEngine();
+    const recording = recorder.recording;
+    const moving = recording || (!paused && (emblemVisible || Boolean(activeReady && (visible || theater || meterVisible && audio.hasTexture))));
     if (dirty || (moving && now + 0.8 >= next)) {
-      const dt = !paused && last ? Math.min(0.2, Math.max(0, now - last) / 1000) : 0;
+      const dt = (!paused || recording) && last ? Math.min(0.2, Math.max(0, now - last) / 1000) : 0;
       last = moving ? now : 0;
       next = dirty && now + 0.8 < next ? now + 1000 / 60 : Math.max(now - 1, next + 1000 / 60);
       const forced = dirty;
       dirty = false;
-      if (renderer && (visible || meterVisible || forced)) {
+      const targetSize = theater ? Math.max(drawSize, 1600) : drawSize;
+      if (activeReady && (visible || theater || meterVisible || forced || recording)) {
         const signal = audio.sample(now);
-        if (visible || forced) {
+        if (visible || theater || forced || recording) {
           try {
-            renderer.draw(now, dt, drawSize, audio, signal, look(), mouse);
+            if (engine === "pipes" && pipes) {
+              pipes.draw(dt, targetSize, signal, pipesOptions());
+            } else if (renderer) {
+              renderer.draw(now, dt, targetSize, audio, signal, look(), mouse);
+            }
             if (moving) recordRate(now);
           } catch (error) { showFailure(message(error)); }
         }
         if (meterVisible || forced) drawMeter(signal);
       }
       emblemClock += dt;
-      if (forced || now - lastEmblem >= 39 && (emblemVisible || watermark.hidden === false && visible)) {
+      const needWatermark = stamp.checked && (visible || theater || recording);
+      if (forced || recording || (now - lastEmblem >= 39 && (emblemVisible || needWatermark))) {
         emblem.draw(emblemClock, dark, stamp.checked);
         lastEmblem = now;
+      }
+      if (recording && hasActiveEngine()) {
+        recorder.compositeFrame(activeCanvas(), stamp.checked ? watermark : null);
       }
     }
     if (moving) requestFrame();
@@ -180,7 +444,9 @@ export function mountStudio(root: HTMLElement) {
     invalidate();
   }
   new MutationObserver(refreshTheme).observe(document.documentElement, { attributeFilter: ["data-theme"] });
-  new ResizeObserver(invalidate).observe(stage);
+  const resizeObserver = new ResizeObserver(invalidate);
+  resizeObserver.observe(stage);
+  resizeObserver.observe(pipesCanvas);
   const intersection = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
       if (target === aperture) {
@@ -195,26 +461,130 @@ export function mountStudio(root: HTMLElement) {
   document.addEventListener("visibilitychange", () => { resetClock(); invalidate(); });
   window.addEventListener("pagehide", () => {
     away = true;
+    recorder.cancel();
     audio.stop();
+    setTheater(false, false);
+    pipes?.dispose();
+    pipes = undefined;
     clearTimeout(timer);
+    clearTimeout(toastTimer);
     cancelAnimationFrame(frameID);
     frameID = 0;
   });
-  window.addEventListener("pageshow", () => { away = false; resetClock(); invalidate(); });
+  window.addEventListener("pageshow", () => {
+    away = false;
+    resetClock();
+    if (!hasActiveEngine()) initialize();
+    invalidate();
+  });
+  window.addEventListener("hashchange", () => {
+    applyPresetHash(window.location.hash, true);
+    invalidate();
+  });
+
+  function setTheater(active: boolean, restoreFocus = true) {
+    if (theater === active) return;
+    theater = active;
+    root.dataset.theater = active ? "true" : "false";
+    document.body.classList.toggle("rp-theater-lock", active);
+    theaterBtn.setAttribute("aria-pressed", String(active));
+    theaterExit.hidden = !active;
+    if (active) {
+      theaterExit.focus();
+    } else if (restoreFocus) {
+      theaterBtn.focus();
+    }
+    resetClock();
+    invalidate();
+  }
+
+  theaterBtn.addEventListener("click", () => setTheater(!theater));
+  theaterExit.addEventListener("click", () => setTheater(false));
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && theater) {
+      event.preventDefault();
+      setTheater(false);
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if ((event.key === "f" || event.key === "F") && !isTypingTarget(event.target)) {
+      if (document.querySelector("dialog[open]")) return;
+      if (!hasActiveEngine()) return;
+      event.preventDefault();
+      setTheater(!theater);
+    }
+  });
+
+  copyLinkBtn.addEventListener("click", async () => {
+    syncHash(true);
+    const url = window.location.href;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    showToast(copied ? "Preset link copied" : "Preset URL updated in address bar");
+  });
+
+  recordBtn.addEventListener("click", () => {
+    if (!recorder.supported || !hasActiveEngine()) return;
+    if (recorder.recording) {
+      recorder.stop();
+      return;
+    }
+    if (paused) setPaused(false);
+    if (stamp.checked) emblem.draw(emblemClock, dark, true);
+    const label = engine === "pipes" ? `pipes-${pipesTheme.value}` : selected.id;
+    recorder.start(activeCanvas(), stamp.checked ? watermark : null, label);
+    invalidate();
+  });
+
+  for (const btn of engineButtons) {
+    btn.addEventListener("click", () => {
+      const targetEngine = btn.dataset.rpEngine as EngineId | undefined;
+      if (targetEngine && targetEngine !== engine) setEngine(targetEngine, true);
+    });
+  }
 
   function setPaused(value: boolean) { paused = value; markStatus(); resetClock(); invalidate(); }
   reduced.addEventListener("change", () => setPaused(reduced.matches));
   motion.addEventListener("click", () => setPaused(!paused));
-  stamp.addEventListener("change", () => { watermark.hidden = !stamp.checked; invalidate(); });
-  strength.addEventListener("input", () => { strengthValue.textContent = `${strength.value}%`; invalidate(); });
-  brightness.addEventListener("input", () => { brightnessValue.textContent = `${brightness.value}%`; invalidate(); });
+  stamp.addEventListener("change", () => {
+    watermark.hidden = !stamp.checked;
+    syncHash(true);
+    invalidate();
+  });
+  strength.addEventListener("input", () => {
+    strengthValue.textContent = `${strength.value}%`;
+    syncHash(true);
+    invalidate();
+  });
+  brightness.addEventListener("input", () => {
+    brightnessValue.textContent = `${brightness.value}%`;
+    syncHash(true);
+    invalidate();
+  });
   recipe.addEventListener("change", () => {
     const option = recipes.find(([id]) => id === Number(recipe.value));
     if (option && option[0] !== -1) { strength.value = String(option[3]); strengthValue.textContent = `${option[3]}%`; }
+    syncHash(true);
     invalidate();
   });
-  style.addEventListener("change", invalidate);
+  style.addEventListener("change", () => { syncHash(true); invalidate(); });
 
+  pipesTheme.addEventListener("change", () => { updateRunningLabel(); syncHash(true); invalidate(); });
+  pipesJoints.addEventListener("change", () => { updateRunningLabel(); syncHash(true); invalidate(); });
+  pipesCamera.addEventListener("change", () => { syncHash(true); invalidate(); });
+  pipesWireframe.addEventListener("change", () => { syncHash(true); invalidate(); });
+  pipesAudio.addEventListener("change", () => { syncHash(true); invalidate(); });
+  pipesReset.addEventListener("click", () => { pipes?.reset(); invalidate(); });
+
+  // Pointer interaction for GLSL iMouse
   let pointer: number | undefined;
   function setMouse(event: PointerEvent) {
     const rect = stage.getBoundingClientRect();
@@ -242,6 +612,33 @@ export function mountStudio(root: HTMLElement) {
     });
   }
 
+  // Pointer orbit for 3D Pipes
+  let pipesPointer: number | undefined;
+  let lastPipeX = 0, lastPipeY = 0;
+  pipesCanvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !event.isPrimary || !pipes) return;
+    pipesPointer = event.pointerId;
+    pipesCanvas.setPointerCapture(pipesPointer);
+    lastPipeX = event.clientX;
+    lastPipeY = event.clientY;
+  });
+  pipesCanvas.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pipesPointer || !pipes) return;
+    const rect = pipesCanvas.getBoundingClientRect();
+    const dx = (event.clientX - lastPipeX) / Math.max(1, rect.width);
+    const dy = (event.clientY - lastPipeY) / Math.max(1, rect.height);
+    lastPipeX = event.clientX;
+    lastPipeY = event.clientY;
+    pipes.nudgeOrbit(dx, dy);
+    invalidate();
+  });
+  for (const kind of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+    pipesCanvas.addEventListener(kind, (event) => {
+      if (event.pointerId !== pipesPointer) return;
+      pipesPointer = undefined;
+    });
+  }
+
   function feedback(text: string, error = "") {
     compileStatus.textContent = text;
     log.textContent = error;
@@ -252,15 +649,13 @@ export function mountStudio(root: HTMLElement) {
   function updateScene(scene: Scene, working: string) {
     liveSource = working;
     selected = scene;
-    running.textContent = working === scene.source ? scene.title : `${scene.title} / edited`;
+    updateRunningLabel();
     description.textContent = scene.description;
     invalidate();
   }
 
   function compileDraft() {
     clearTimeout(timer);
-    // The debounce can expire before or during context loss. Keep the work
-    // pending until initialize() has restored the last working program.
     draftPending = true;
     const gl = renderer && stage.getContext("webgl2");
     if (!renderer || gl?.isContextLost()) return;
@@ -294,6 +689,7 @@ export function mountStudio(root: HTMLElement) {
       draftPending = !error && source.value !== working;
       feedback(error ? "This draft did not compile. The last working shader is running."
         : source.value !== working ? "Uncompiled draft restored." : "Loaded in the editor.", error);
+      syncHash(true);
     } catch (error) {
       picker.value = selected.id;
       status.textContent = `Could not switch shaders. ${selected.title} is still running.`;
@@ -329,12 +725,12 @@ export function mountStudio(root: HTMLElement) {
     if (!event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
     dropDepth++;
-    if (renderer) root.setAttribute("data-dropping", "");
+    if (hasActiveEngine()) root.setAttribute("data-dropping", "");
   });
   root.addEventListener("dragover", (event) => {
     if (!event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = renderer ? "copy" : "none";
+    event.dataTransfer.dropEffect = hasActiveEngine() ? "copy" : "none";
   });
   root.addEventListener("dragleave", () => { if (dropDepth > 0 && --dropDepth === 0) root.removeAttribute("data-dropping"); });
   root.addEventListener("drop", (event) => {
@@ -343,9 +739,10 @@ export function mountStudio(root: HTMLElement) {
     dropDepth = 0;
     root.removeAttribute("data-dropping");
     const dropped = event.dataTransfer.files[0];
-    if (dropped && renderer) void audio.file(dropped);
+    if (dropped && hasActiveEngine()) void audio.file(dropped);
   });
 
+  applyPresetHash(window.location.hash, false);
   refreshTheme();
   initialize();
 }

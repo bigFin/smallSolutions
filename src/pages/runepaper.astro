@@ -2,19 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import BaseLayout from "../layouts/BaseLayout.astro";
 import community from "../lib/runepaper/community.json";
-import { initialShader, recipes, styles } from "../lib/runepaper/options";
+import { initialShader, pipeCameras, pipeJoints, pipeThemes, recipes, styles } from "../lib/runepaper/options";
 
 const base = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 const repo = "https://github.com/bigFin/runepaper";
 const initial = community.find(({ id }) => id === initialShader)!;
 ---
 
-<BaseLayout title="RunePaper Studio | smallSolutions" description="Explore 16 original RunePaper shaders, feed them a beat, or write your own GLSL in the browser.">
+<BaseLayout title="RunePaper Studio | smallSolutions" description="Explore 16 original RunePaper GLSL shaders or 3D Pipes in WebGL2, feed them a beat, record WebM clips, or write your own GLSL in the browser.">
   <article class="rp" data-runepaper>
     <header class="rp-intro">
       <div>
         <h1>RunePaper Studio</h1>
-        <p>A workbench for live shaders. Pick a scene, give it a beat, or open the GLSL and make it your own.</p>
+        <p>A live WebGL2 workbench for 16 original shaders and procedural 3D Pipes. Feed them a beat, share preset links, or record a clip.</p>
+        <div class="rp-engines" role="group" aria-label="Render engine">
+          <button type="button" data-rp-engine="glsl" aria-pressed="true">GLSL Shaders <span>16</span></button>
+          <button type="button" data-rp-engine="pipes" aria-pressed="false">3D Pipes <span>WebGL2</span></button>
+        </div>
       </div>
       <figure class="rp-insignia">
         <canvas width="176" height="176" data-rp-emblem aria-hidden="true"></canvas>
@@ -26,52 +30,91 @@ const initial = community.find(({ id }) => id === initialShader)!;
       <div class="rp-scope">
         <div class="rp-cap">
           <div><span class="rp-led" aria-hidden="true"></span><span data-rp-running>{initial.title}</span></div>
-          <button class="rp-test" type="button" data-rp-test aria-pressed="false" disabled>TestBeat <span>124 BPM</span></button>
+          <div class="rp-cap-actions">
+            <button class="rp-tool" type="button" data-rp-theater aria-pressed="false" title="Full-screen theater mode (F)" disabled>Theater <kbd>F</kbd></button>
+            <button class="rp-tool" type="button" data-rp-copy-link title="Copy shareable preset URL">Copy link</button>
+            <button class="rp-tool rp-rec" type="button" data-rp-record aria-pressed="false" title="Record an 8-second WebM clip" disabled>Record 8s clip</button>
+            <button class="rp-test" type="button" data-rp-test aria-pressed="false" disabled>TestBeat <span>124 BPM</span></button>
+          </div>
         </div>
         <div class="rp-aperture" data-rp-aperture>
           <canvas width="768" height="480" data-rp-stage role="img" aria-label="Live shader preview. Drag in the preview to pass mouse coordinates to the shader."></canvas>
+          <canvas width="768" height="480" data-rp-pipes hidden role="img" aria-label="Live 3D Pipes WebGL2 preview. Drag in the preview to orbit the camera."></canvas>
           <canvas width="176" height="176" class="rp-watermark" data-rp-watermark hidden aria-hidden="true"></canvas>
+          <button type="button" class="rp-theater-exit" data-rp-theater-exit hidden>Exit theater <kbd>Esc</kbd></button>
           <p data-rp-fallback>Starting WebGL2…</p>
           <span class="rp-drop-cue" aria-hidden="true">Drop to play audio</span>
         </div>
         <div class="rp-readout">
           <span data-rp-status role="status">Starting WebGL2</span>
+          <span class="rp-toast" data-rp-toast role="status" aria-live="polite" hidden></span>
           <span data-rp-fps aria-hidden="true">— fps</span>
         </div>
       </div>
 
       <fieldset class="rp-controls" data-rp-controls disabled>
         <legend>Scene & mix</legend>
-        <div class="rp-catalog">
-          <label for="rp-shader">Community shader <span>16 originals</span></label>
-          <select id="rp-shader" data-rp-shader>
-            {community.map(({id, title}) => <option value={id} selected={id === initial.id}>{title}</option>)}
-          </select>
-          <p data-rp-description>{initial.description}</p>
-        </div>
-        <div class="rp-mix">
-          <label>Beat recipe
-            <select data-rp-recipe>
-              {recipes.map(([value, id, label]) => <option value={value} data-recipe={id} selected={id === "soft-glow"}>{label}</option>)}
+        <div class="rp-engine-panel" data-rp-glsl-panel>
+          <div class="rp-catalog">
+            <label for="rp-shader">Community shader <span>16 originals</span></label>
+            <select id="rp-shader" data-rp-shader>
+              {community.map(({id, title}) => <option value={id} selected={id === initial.id}>{title}</option>)}
             </select>
-          </label>
-          <label>Visual style
-            <select data-rp-style>
-              <option value="-1">Off</option>
-              {styles.map((style, index) => <option value={index}>{style}</option>)}
-            </select>
-          </label>
-          <label class="rp-range" for="rp-strength"><span>Effect strength <output for="rp-strength" data-rp-strength-value>70%</output></span>
-            <input id="rp-strength" data-rp-strength type="range" min="0" max="100" value="70" />
-          </label>
-          <label class="rp-range" for="rp-brightness"><span>Brightness <output for="rp-brightness" data-rp-brightness-value>100%</output></span>
-            <input id="rp-brightness" data-rp-brightness type="range" min="0" max="100" value="100" />
-          </label>
+            <p data-rp-description>{initial.description}</p>
+          </div>
+          <div class="rp-mix">
+            <label>Beat recipe
+              <select data-rp-recipe>
+                {recipes.map(([value, id, label]) => <option value={value} data-recipe={id} selected={id === "soft-glow"}>{label}</option>)}
+              </select>
+            </label>
+            <label>Visual style
+              <select data-rp-style>
+                <option value="-1">Off</option>
+                {styles.map((style, index) => <option value={index}>{style}</option>)}
+              </select>
+            </label>
+            <label class="rp-range" for="rp-strength"><span>Effect strength <output for="rp-strength" data-rp-strength-value>70%</output></span>
+              <input id="rp-strength" data-rp-strength type="range" min="0" max="100" value="70" />
+            </label>
+          </div>
         </div>
+
+        <div class="rp-engine-panel" data-rp-pipes-panel hidden>
+          <div class="rp-mix">
+            <label for="rp-pipes-theme">Pipe theme
+              <select id="rp-pipes-theme" data-rp-pipes-theme>
+                {pipeThemes.map(([id, label]) => <option value={id} selected={id === "classic"}>{label}</option>)}
+              </select>
+            </label>
+            <label for="rp-pipes-joints">Joint style
+              <select id="rp-pipes-joints" data-rp-pipes-joints>
+                {pipeJoints.map(([id, label]) => <option value={id} selected={id === "mixed"}>{label}</option>)}
+              </select>
+            </label>
+            <label for="rp-pipes-camera">Camera mode
+              <select id="rp-pipes-camera" data-rp-pipes-camera>
+                {pipeCameras.map(([id, label]) => <option value={id} selected={id === "orbit"}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+          <div class="rp-pipes-toggles">
+            <label><input type="checkbox" data-rp-pipes-wireframe /> Wireframe</label>
+            <label><input type="checkbox" data-rp-pipes-audio checked /> Audio pulse</label>
+            <button type="button" data-rp-pipes-reset>Reset pipes</button>
+          </div>
+          <p class="rp-pipes-note">Drag the preview to orbit. Look for the Utah Teapot Easter Egg in Mixed or Utah Teapot joint mode.</p>
+        </div>
+
+        <label class="rp-range" for="rp-brightness"><span>Brightness <output for="rp-brightness" data-rp-brightness-value>100%</output></span>
+          <input id="rp-brightness" data-rp-brightness type="range" min="0" max="100" value="100" />
+        </label>
+
         <div class="rp-view-options">
           <button type="button" data-rp-motion>Pause motion</button>
           <label><input type="checkbox" data-rp-stamp /> Watermark</label>
         </div>
+        <p class="rp-record-note" data-rp-record-note hidden></p>
       </fieldset>
     </section>
 
@@ -139,38 +182,58 @@ const initial = community.find(({ id }) => id === initialShader)!;
 
 <style>
   .rp { background: var(--paper); padding: clamp(1.2rem, 4vw, 2.8rem) var(--page-inset); }
-  .rp-intro { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.8rem; }
+  .rp-intro { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
   h1 { font-size: clamp(2.45rem, 6vw, var(--type-display)); margin: .3rem 0 .25rem; line-height: 1; }
-  .rp-intro p { color: var(--muted); max-width: 47ch; margin: .65rem 0 0; line-height: 1.48; }
+  .rp-intro p { color: var(--muted); max-width: 52ch; margin: .65rem 0 0; line-height: 1.48; }
+  .rp-engines { display: inline-flex; flex-wrap: wrap; gap: .35rem; margin-top: .85rem; }
+  .rp-engines button { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; padding: .28rem .75rem; }
+  .rp-engines button span { font: .68rem var(--font-code); color: var(--muted); }
+  .rp-engines button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: none; }
+  .rp-engines button[aria-pressed="true"] span { color: var(--accent-ink); opacity: .82; }
   .rp-insignia { flex: 0 0 auto; margin: 0; text-align: center; color: var(--muted); font: .67rem var(--font-code); }
   .rp-insignia canvas { width: 5.5rem; height: 5.5rem; display: block; margin: 0 auto; }
   .rp-workbench { display: grid; grid-template-columns: minmax(0, 2.5fr) minmax(14.5rem, 1fr); gap: 1.15rem; align-items: start; }
   .rp-scope { min-width: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 1px 0 var(--bevel-highlight); }
-  .rp-cap, .rp-readout { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .42rem .7rem; }
+  .rp-cap, .rp-readout { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .42rem .7rem; flex-wrap: wrap; }
   .rp-cap { font-weight: 600; font-size: .95rem; }
-  .rp-cap > div { display: flex; align-items: baseline; gap: .45rem; }
+  .rp-cap > div { display: flex; align-items: center; gap: .45rem; }
+  .rp-cap-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
   .rp-readout { font: .71rem/1.45 var(--font-code); color: var(--muted); }
+  .rp-toast { color: var(--signal); font-weight: 600; }
   [data-rp-fps], .rp-test { flex: none; }
   .rp-led { display: inline-block; width: .47rem; height: .47rem; flex: none; border-radius: 50%; background: var(--muted); }
   .rp[data-state="live"] .rp-led { background: var(--signal); box-shadow: 0 0 9px color-mix(in srgb, var(--signal) 55%, transparent); }
   .rp-aperture { position: relative; aspect-ratio: 16 / 9; isolation: isolate; overflow: hidden; border-block: 1px solid var(--border-strong); background: #0a1313; color: #d5e5d7; }
-  [data-rp-stage] { position: absolute; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  [data-rp-stage], [data-rp-pipes] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  [data-rp-pipes] { cursor: grab; }
+  [data-rp-pipes]:active { cursor: grabbing; }
   [data-rp-fallback], .rp-drop-cue { position: absolute; inset: 0; place-content: center; text-align: center; padding: 1rem; margin: 0; pointer-events: none; }
   [data-rp-fallback]:not([hidden]) { display: grid; background: #0a1313; }
   .rp-drop-cue { display: none; background: #0a1313d9; font-weight: 600; outline: 1px dashed #b8d7bf; outline-offset: -.65rem; }
   .rp[data-dropping] .rp-drop-cue { display: grid; }
-  .rp-watermark { position: absolute; width: clamp(3rem, 14%, 5rem); height: auto; right: .4rem; bottom: .35rem; opacity: .72; pointer-events: none; filter: drop-shadow(0 1px 2px #000); }
+  .rp-watermark { position: absolute; width: clamp(3rem, 14%, 5rem); height: auto; right: .4rem; bottom: .35rem; opacity: .72; pointer-events: none; filter: drop-shadow(0 1px 2px #000); z-index: 3; }
+  .rp-theater-exit { position: fixed; top: .9rem; right: .9rem; z-index: 10001; display: inline-flex; align-items: center; gap: .4rem; border: 1px solid rgba(216, 218, 184, 0.35); border-radius: 999px; background: rgba(10, 19, 19, 0.68); color: #e8ecd9; padding: .35rem .8rem; font-size: .82rem; backdrop-filter: blur(8px); opacity: .48; transition: opacity 160ms ease, border-color 160ms ease; }
+  .rp-theater-exit:hover, .rp-theater-exit:focus-visible { opacity: 1; border-color: var(--accent); }
+  .rp-theater-exit kbd, .rp-tool kbd { font: .68rem var(--font-code); padding: .05rem .3rem; border: 1px solid currentColor; border-radius: 2px; opacity: .75; }
+  .rp[data-theater="true"] .rp-scope { position: fixed; inset: 0; z-index: 9999; border: 0; border-radius: 0; background: #05080b; display: grid; grid-template-rows: 1fr; }
+  .rp[data-theater="true"] .rp-cap, .rp[data-theater="true"] .rp-readout { display: none; }
+  .rp[data-theater="true"] .rp-aperture { aspect-ratio: auto; width: 100%; height: 100%; border: 0; }
+  :global(body.rp-theater-lock) { overflow: hidden; }
   fieldset { margin: 0; min-inline-size: 0; border: 1px solid var(--border); padding: .5rem .8rem .75rem; border-radius: var(--radius-md); }
   legend { padding: 0 .32rem; font: 1.12rem/1.25 var(--font-heading); color: var(--text); }
   .rp-controls { display: grid; gap: .65rem; }
+  .rp-engine-panel { display: grid; gap: .65rem; }
   .rp label { color: var(--text); font-size: .875rem; font-weight: 600; }
-  .rp label span, .rp-catalog p, .rp-help, .rp-credit, .rp-editor-hint { color: var(--muted); font-weight: 400; }
+  .rp label span, .rp-catalog p, .rp-help, .rp-credit, .rp-editor-hint, .rp-pipes-note, .rp-record-note { color: var(--muted); font-weight: 400; }
   .rp-catalog label, .rp-range > span { display: flex; justify-content: space-between; gap: .4rem; }
   .rp-catalog label span { font-size: .78rem; }
-  .rp-catalog p { font-size: .85rem; line-height: 1.35; margin: .4rem 0 0; min-height: 2.3em; }
+  .rp-catalog p, .rp-pipes-note, .rp-record-note { font-size: .83rem; line-height: 1.38; margin: .3rem 0 0; }
+  .rp-catalog p { min-height: 2.3em; }
   .rp-mix { display: grid; gap: .5rem; }
   .rp button, .rp select { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); background: var(--surface-raised); min-height: 2.35rem; }
-  .rp button { padding: .22rem .6rem; cursor: pointer; font-size: .87rem; }
+  .rp button { padding: .22rem .6rem; cursor: pointer; font-size: .85rem; }
+  .rp button.rp-tool { min-height: 2rem; font-size: .79rem; padding: .18rem .52rem; }
+  .rp button.rp-rec[aria-pressed="true"] { border-color: #e05a5a; color: #ffd4d4; box-shadow: inset 0 -2px #e05a5a; }
   .rp button:disabled { cursor: default; opacity: .58; }
   .rp button:hover:not(:disabled) { border-color: var(--accent); }
   .rp button[aria-pressed="true"] { border-color: var(--signal); box-shadow: inset 0 -2px var(--signal); }
@@ -178,12 +241,12 @@ const initial = community.find(({ id }) => id === initialShader)!;
   .rp-range output { color: var(--muted); font: .76rem/1.8 var(--font-code); }
   .rp input:is([type="range"], [type="checkbox"]) { accent-color: var(--accent); }
   .rp-range input { display: block; width: 100%; margin: 0; min-height: 1.4rem; }
-  .rp-view-options { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .6rem; }
-  .rp-view-options label { display: inline-flex; align-items: center; min-height: 2.35rem; gap: .25rem; cursor: pointer; }
+  .rp-view-options, .rp-pipes-toggles { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .6rem; }
+  .rp-view-options label, .rp-pipes-toggles label { display: inline-flex; align-items: center; min-height: 2.2rem; gap: .28rem; cursor: pointer; }
   .rp-transport { margin-top: 1rem; }
   .rp-transport-row, .rp-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
   .rp-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
-  .rp button.rp-test { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .rp button.rp-test { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; min-height: 2rem; font-size: .82rem; }
   .rp button.rp-test:hover:not(:disabled) { background: var(--accent-hover); }
   .rp button.rp-test[aria-pressed="true"] { outline: 1px solid var(--signal); outline-offset: 1px; }
   .rp-test span { font: .67rem var(--font-code); margin-left: .25rem; }
