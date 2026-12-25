@@ -2,23 +2,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import BaseLayout from "../layouts/BaseLayout.astro";
 import community from "../lib/runepaper/community.json";
-import { initialShader, milkdropPresets, pipeCameras, pipeJoints, pipeThemes, recipes, styles } from "../lib/runepaper/options";
+import { defaultPreset, initialShader, milkdropBlendModes, milkdropPresets, paperxPresets, pipeCameras, pipeJoints, pipeThemes, recipes, styles } from "../lib/runepaper/options";
 
 const base = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 const repo = "https://github.com/bigFin/runepaper";
 const initial = community.find(({ id }) => id === initialShader)!;
 ---
 
-<BaseLayout title="RunePaper Studio | smallSolutions" description="Explore 16 original RunePaper GLSL shaders, 3D Pipes, or a MilkDrop-style WebGL2 feedback visualizer, tap-sync the beat, record WebM clips, or write your own GLSL in the browser.">
+<BaseLayout title="RunePaper Studio | smallSolutions" description="Explore all four PaperSuite engines as interactive WebGL2 browser previews. Tap-sync the beat, blend two MilkDrop presets, record WebM clips, or edit GLSL.">
   <article class="rp" data-runepaper>
     <header class="rp-intro">
       <div>
         <h1>RunePaper Studio</h1>
-        <p>A live WebGL2 workbench for 16 original shaders, procedural 3D Pipes, and a MilkDrop feedback visualizer. Tap-sync a beat, share preset links, or record a clip.</p>
+        <p>Explore four interactive WebGL2 previews of the native Linux PaperSuite engines: PaperToy, PaperPipes, PaperDrop, and PaperX. These are browser approximations, not native binaries or WASM ports. Tap-sync a beat, share presets, or record a clip.</p>
         <div class="rp-engines" role="group" aria-label="Render engine">
           <button type="button" data-rp-engine="glsl" aria-pressed="true">GLSL Shaders <span>16</span></button>
           <button type="button" data-rp-engine="pipes" aria-pressed="false">3D Pipes <span>WebGL2</span></button>
           <button type="button" data-rp-engine="milkdrop" aria-pressed="false">MilkDrop <span>WebGL2</span></button>
+          <button type="button" data-rp-engine="paperx" aria-pressed="false">PaperX <span>WebGL2</span></button>
         </div>
       </div>
       <figure class="rp-insignia">
@@ -42,6 +43,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
           <canvas width="768" height="480" data-rp-stage role="img" aria-label="Live shader preview. Drag in the preview to pass mouse coordinates to the shader."></canvas>
           <canvas width="768" height="480" data-rp-pipes hidden role="img" aria-label="Live 3D Pipes WebGL2 preview. Drag in the preview to orbit the camera."></canvas>
           <canvas width="768" height="480" data-rp-milkdrop hidden role="img" aria-label="Live MilkDrop WebGL2 feedback visualizer preview. Drag in the preview to bend the feedback warp."></canvas>
+          <canvas width="768" height="480" data-rp-paperx hidden role="img" aria-label="Live PaperX WebGL2 screensaver preview."></canvas>
           <canvas width="176" height="176" class="rp-watermark" data-rp-watermark hidden aria-hidden="true"></canvas>
           <button type="button" class="rp-theater-exit" data-rp-theater-exit hidden>Exit theater <kbd>Esc</kbd></button>
           <p data-rp-fallback>Starting WebGL2…</p>
@@ -50,7 +52,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
         <div class="rp-readout">
           <span data-rp-status role="status">Starting WebGL2</span>
           <span class="rp-toast" data-rp-toast role="status" aria-live="polite" hidden></span>
-          <span data-rp-fps aria-hidden="true">— fps</span>
+          <span data-rp-fps aria-hidden="true">No fps</span>
         </div>
       </div>
 
@@ -112,26 +114,43 @@ const initial = community.find(({ id }) => id === initialShader)!;
           <div class="rp-mix">
             <label for="rp-milkdrop-a">Deck A preset
               <select id="rp-milkdrop-a" data-rp-milkdrop-a>
-                {milkdropPresets.map(([id, label]) => <option value={id} selected={id === "warp-tunnel"}>{label}</option>)}
+                {milkdropPresets.map(([id, label]) => <option value={id} selected={id === defaultPreset.deckA}>{label}</option>)}
               </select>
             </label>
             <label for="rp-milkdrop-b">Deck B preset
               <select id="rp-milkdrop-b" data-rp-milkdrop-b>
-                {milkdropPresets.map(([id, label]) => <option value={id} selected={id === "kaleido-bloom"}>{label}</option>)}
+                <option value="off" selected>Off (Deck A only)</option>
+                {milkdropPresets.map(([id, label]) => <option value={id}>{label}</option>)}
               </select>
             </label>
-            <label class="rp-range" for="rp-milkdrop-mix"><span>Crossfade A ↔ B <output for="rp-milkdrop-mix" data-rp-milkdrop-mix-value>0% · Deck A</output></span>
-              <input id="rp-milkdrop-mix" data-rp-milkdrop-mix type="range" min="0" max="100" value="0" />
+            <label for="rp-milkdrop-blend">Blend mode
+              <select id="rp-milkdrop-blend" data-rp-milkdrop-blend disabled>
+                {milkdropBlendModes.map(([id, label]) => <option value={id}>{label}</option>)}
+              </select>
+            </label>
+            <label class="rp-range" for="rp-milkdrop-mix"><span>Blend weight <output for="rp-milkdrop-mix" data-rp-milkdrop-mix-value>Deck B off</output></span>
+              <input id="rp-milkdrop-mix" data-rp-milkdrop-mix type="range" min="0" max="1" step="0.01" value="0" disabled />
             </label>
           </div>
           <div class="rp-milkdrop-toggles">
-            <label><input type="checkbox" data-rp-milkdrop-auto /> Auto beat-crossfade</label>
+            <label><input type="checkbox" data-rp-milkdrop-auto disabled /> Auto fade</label>
             <label><input type="checkbox" data-rp-milkdrop-bloom checked /> Bloom</label>
             <label><input type="checkbox" data-rp-milkdrop-mirror /> Mirror</label>
             <label><input type="checkbox" data-rp-milkdrop-kaleido /> Kaleidoscope</label>
             <button type="button" data-rp-milkdrop-reset>Clear trails</button>
           </div>
-          <p class="rp-pipes-note">Drag the preview to bend the feedback warp. Blend Deck A &amp; B manually or enable Auto beat-crossfade.</p>
+          <p class="rp-pipes-note">Pick a Deck B preset to try PaperDrop’s <code>.milk2</code> dual-deck blending with built-in presets. Weight 0 shows Deck A; 1 shows Deck B. Auto fade alternates decks. Beat Crossfade pulses toward Deck B with audio. Drag the preview to bend the trails.</p>
+        </div>
+
+        <div class="rp-engine-panel" data-rp-paperx-panel hidden>
+          <div class="rp-mix">
+            <label for="rp-paperx-preset">Screensaver preset
+              <select id="rp-paperx-preset" data-rp-paperx-preset>
+                {paperxPresets.map(([id, label]) => <option value={id} selected={id === defaultPreset.hack}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+          <p class="rp-pipes-note">WebGL2 tributes to classic screensaver hacks. Move the pointer in the preview to steer the 3D scenes, or use an audio source to pulse the animation.</p>
         </div>
 
         <label class="rp-range" for="rp-brightness"><span>Brightness <output for="rp-brightness" data-rp-brightness-value>100%</output></span>
@@ -162,7 +181,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
         </div>
       </div>
       <p class="rp-audio-status" data-rp-audio-status role="status">No audio source</p>
-      <p class="rp-help">TestBeat is silent—click Tap BPM or press B to lock it to any room tempo. Open or drop a WAV, MP3 or OGG to play it locally. Microphone input isn’t played back or sent anywhere. Strobe and Impact flash can cause flashes.</p>
+      <p class="rp-help">TestBeat is silent. Click Tap BPM or press B to lock it to any room tempo. Open or drop a WAV, MP3 or OGG to play it locally. Microphone input isn’t played back or sent anywhere. Strobe and Impact flash can cause flashes.</p>
     </fieldset>
 
     <details class="rp-editor" data-rp-editor>
@@ -233,7 +252,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
   .rp-led { display: inline-block; width: .47rem; height: .47rem; flex: none; border-radius: 50%; background: var(--muted); }
   .rp[data-state="live"] .rp-led { background: var(--signal); box-shadow: 0 0 9px color-mix(in srgb, var(--signal) 55%, transparent); }
   .rp-aperture { position: relative; aspect-ratio: 16 / 9; isolation: isolate; overflow: hidden; border-block: 1px solid var(--border-strong); background: #0a1313; color: #d5e5d7; }
-  [data-rp-stage], [data-rp-pipes], [data-rp-milkdrop] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  [data-rp-stage], [data-rp-pipes], [data-rp-milkdrop], [data-rp-paperx] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
   [data-rp-pipes] { cursor: grab; }
   [data-rp-pipes]:active { cursor: grabbing; }
   [data-rp-milkdrop] { cursor: crosshair; }
@@ -249,6 +268,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
   .rp[data-theater="true"] .rp-cap, .rp[data-theater="true"] .rp-readout { display: none; }
   .rp[data-theater="true"] .rp-aperture { aspect-ratio: auto; width: 100%; height: 100%; border: 0; }
   :global(body.rp-theater-lock) { overflow: hidden; }
+  :global(body.rp-theater-lock .page-frame) { z-index: 30; }
   fieldset { margin: 0; min-inline-size: 0; border: 1px solid var(--border); padding: .5rem .8rem .75rem; border-radius: var(--radius-md); }
   legend { padding: 0 .32rem; font: 1.12rem/1.25 var(--font-heading); color: var(--text); }
   .rp-controls { display: grid; gap: .65rem; }

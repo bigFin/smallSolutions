@@ -3,7 +3,7 @@ import recipeSource from "./recipes.glsl?raw";
 import visualsSource from "./visuals.glsl?raw";
 import { audioWidth, type AudioInput, type Signal } from "./audio";
 
-const vertex = `#version 300 es
+export const fullscreenVertex = `#version 300 es
 out vec2 vUv;
 void main() {
   vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
@@ -56,7 +56,7 @@ interface Program {
   uniforms: Record<string, WebGLUniformLocation | null>;
 }
 
-function compile(gl: WebGL2RenderingContext, kind: number, source: string) {
+export function compile(gl: WebGL2RenderingContext, kind: number, source: string) {
   const shader = gl.createShader(kind);
   if (!shader) throw new Error("WebGL could not allocate a shader.");
   gl.shaderSource(shader, source);
@@ -69,7 +69,7 @@ function compile(gl: WebGL2RenderingContext, kind: number, source: string) {
     .replace(/papertoyUserMainImage/g, "mainImage"));
 }
 
-function link(gl: WebGL2RenderingContext, vs: WebGLShader, source: string, names: string[]): Program {
+export function link(gl: WebGL2RenderingContext, vs: WebGLShader, source: string, names: string[]): Program {
   const fragment = compile(gl, gl.FRAGMENT_SHADER, source);
   const handle = gl.createProgram();
   if (!handle) { gl.deleteShader(fragment); throw new Error("WebGL could not allocate a program."); }
@@ -126,7 +126,7 @@ export class Renderer {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
     if (!gl) throw new Error("WebGL2 is unavailable. Enable hardware acceleration or try another browser.");
     this.gl = gl;
-    this.vertex = compile(gl, gl.VERTEX_SHADER, vertex);
+    this.vertex = compile(gl, gl.VERTEX_SHADER, fullscreenVertex);
     this.recipe = link(gl, this.vertex, recipeSource, recipeUniforms);
     this.floatTarget = !!gl.getExtension("EXT_color_buffer_float") && !!gl.getExtension("OES_texture_float_linear");
     this.audio = texture(gl);

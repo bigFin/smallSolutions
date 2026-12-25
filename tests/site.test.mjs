@@ -8,7 +8,9 @@ import {
   defaultPreset,
   engines,
   formatPresetHash,
+  milkdropBlendModes,
   milkdropPresets,
+  paperxPresets,
   parsePresetHash,
   pipeCameras,
   pipeJoints,
@@ -119,14 +121,15 @@ test("RunePaper Studio ships the original licensed catalog and a route-only brow
   // Concatenated source bytes, in catalog order, copied from RunePaper aa2a10e7.
   assert.equal(createHash("sha256").update(catalog.map(({ source }) => source).join("")).digest("hex"),
     "450af61bb8b5b548304e899d40777474325c7e1fb073d18976b9a442f4e7784a");
-  for (const file of ["audio.ts", "emblem.ts", "milkdrop.ts", "pipes.ts", "presets.ts", "recipes.glsl", "recorder.ts", "renderer.ts", "studio.ts", "visuals.glsl"]) {
+  for (const file of ["audio.ts", "emblem.ts", "milkdrop.ts", "paperx.glsl", "paperx.ts", "pipes.ts", "presets.ts", "recipes.glsl", "recorder.ts", "renderer.ts", "studio.ts", "visuals.glsl"]) {
     assert.ok(source.includes(`===== src/lib/runepaper/${file} =====`), `source.txt includes ${file}`);
   }
 });
 
-test("RunePaper ships all 3 WebGL2 engines (GLSL, 3D Pipes, MilkDrop), Tap BPM, Theater Mode, preset links, and WebM clip recorder", () => {
+test("RunePaper ships four WebGL2 engine previews, Tap BPM, Theater Mode, preset links, and WebM recording", () => {
   const html = readFileSync(join(output, "runepaper/index.html"), "utf8");
-  assert.deepEqual([...engines], ["glsl", "pipes", "milkdrop"]);
+  assert.deepEqual([...engines], ["glsl", "pipes", "milkdrop", "paperx"]);
+  assert.match(html, /interactive WebGL2 previews of the native Linux PaperSuite engines/);
   assert.match(html, /data-rp-engine="glsl" aria-pressed="true"/);
   assert.match(html, /data-rp-engine="pipes" aria-pressed="false"/);
   assert.match(html, /data-rp-engine="milkdrop" aria-pressed="false"/);
@@ -134,6 +137,9 @@ test("RunePaper ships all 3 WebGL2 engines (GLSL, 3D Pipes, MilkDrop), Tap BPM, 
   assert.match(html, /data-rp-pipes-panel\b[^>]*\bhidden\b/);
   assert.match(html, /<canvas\b[^>]*\bdata-rp-milkdrop\b[^>]*\bhidden\b/);
   assert.match(html, /data-rp-milkdrop-panel\b[^>]*\bhidden\b/);
+  assert.match(html, /data-rp-engine="paperx" aria-pressed="false"/);
+  assert.match(html, /<canvas\b[^>]*\bdata-rp-paperx\b[^>]*\bhidden\b/);
+  assert.match(html, /data-rp-paperx-panel\b[^>]*\bhidden\b/);
 
   const themePicker = html.match(/<select\b[^>]*\bdata-rp-pipes-theme\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
   assert.ok(themePicker, "3D Pipes theme picker is present");
@@ -175,13 +181,21 @@ test("RunePaper ships all 3 WebGL2 engines (GLSL, 3D Pipes, MilkDrop), Tap BPM, 
   assert.ok(deckAPicker, "MilkDrop Deck A picker is present");
   assert.ok(deckBPicker, "MilkDrop Deck B picker is present");
   assert.deepEqual([...deckAPicker.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), expectedMilkdrop);
-  assert.deepEqual([...deckBPicker.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), expectedMilkdrop);
-  assert.match(html, /data-rp-milkdrop-mix\b/);
+  assert.deepEqual([...deckBPicker.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), ["off", ...expectedMilkdrop]);
+  assert.match(deckBPicker, /value="off" selected/);
+  const blendPicker = html.match(/<select\b[^>]*\bdata-rp-milkdrop-blend\b[^>]*\bdisabled\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(blendPicker);
+  assert.deepEqual([...blendPicker.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map((m) => m.slice(1)), milkdropBlendModes);
+  assert.match(html, /data-rp-milkdrop-mix type="range" min="0" max="1" step="0.01"[^>]*\bdisabled\b/);
   assert.match(html, /data-rp-milkdrop-auto\b/);
   assert.match(html, /data-rp-milkdrop-bloom\b[^>]*\bchecked\b/);
   assert.match(html, /data-rp-milkdrop-mirror\b/);
   assert.match(html, /data-rp-milkdrop-kaleido\b/);
   assert.match(html, /data-rp-milkdrop-reset\b/);
+  const hacks = html.match(/<select\b[^>]*\bdata-rp-paperx-preset\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(hacks);
+  assert.deepEqual([...hacks.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map((m) => m.slice(1)), paperxPresets);
+  assert.match(hacks, /value="hypertorus" selected/);
 
   // Tap Tempo BPM Sync controls
   assert.match(html, /data-rp-tap\b/);
@@ -296,7 +310,7 @@ test("RunePaper preset URL hash round-trips cleanly and sanitizes unknown or mal
     ...defaultPreset,
     engine: "milkdrop",
     deckA: "plasma-lotus",
-    deckB: "kaleido-bloom",
+    deckB: "off",
     crossfade: 0,
     autoCrossfade: false,
     bloom: true,
@@ -333,6 +347,28 @@ test("RunePaper preset URL hash round-trips cleanly and sanitizes unknown or mal
 
   assert.equal(resolvePresetHash("#unknown=1"), null);
   assert.equal(resolvePresetHash(""), null);
+});
+
+test("PaperX and every dual-deck blend mode survive a share-link round trip", () => {
+  for (const [hack] of paperxPresets) {
+    const state = { ...defaultPreset, engine: "paperx", hack, brightness: 68, watermark: true };
+    const hash = formatPresetHash(state);
+    assert.equal(hash, `#engine=paperx&hack=${hack}&brightness=68&watermark=1`);
+    assert.deepEqual(resolvePresetHash(hash), state);
+  }
+  for (const [blend] of milkdropBlendModes) {
+    for (const crossfade of [0, 43, 100]) {
+      const state = { ...defaultPreset, engine: "milkdrop", deckB: "plasma-lotus", blend, crossfade };
+      assert.deepEqual(resolvePresetHash(formatPresetHash(state)), state);
+    }
+  }
+  const off = { ...defaultPreset, engine: "milkdrop", blend: "add", crossfade: 50 };
+  assert.deepEqual(resolvePresetHash(formatPresetHash(off)), off);
+  assert.deepEqual(parsePresetHash("#engine=paperx&hack=%3Cscript%3E&blend=__proto__"), { engine: "paperx" });
+  assert.equal(resolvePresetHash("#engine=paperx&hack=bogus").hack, "hypertorus");
+  assert.equal(resolvePresetHash("#engine=milkdrop&mix=50").deckB, "kaleido-bloom");
+  assert.equal(resolvePresetHash("#engine=milkdrop&auto=1").deckB, "kaleido-bloom");
+  assert.equal(resolvePresetHash("#engine=milkdrop&deckb=kaleido-bloom").crossfade, 0);
 });
 
 test("TapTempo averages 4-8 taps, clamps 40..240 BPM, resets after idle gaps, and syncs testBeat phase", () => {
@@ -414,6 +450,7 @@ test("MilkdropRenderer.dispose() deletes all FBOs, textures, buffers, VAOs, and 
       TEXTURE_2D: 0x0de1,
       TEXTURE0: 0x84c0,
       TEXTURE1: 0x84c1,
+      TEXTURE2: 0x84c2,
       TEXTURE_MIN_FILTER: 0x2801,
       TEXTURE_MAG_FILTER: 0x2800,
       TEXTURE_WRAP_S: 0x2802,
@@ -497,29 +534,38 @@ test("MilkdropRenderer.dispose() deletes all FBOs, textures, buffers, VAOs, and 
     const renderer = new MilkdropRenderer(canvas);
     const fakeAudio = { hasTexture: false, pixels: new Uint8Array(1024) };
     const fakeSignal = testBeat(0, 0.016, 124);
-    renderer.draw(1 / 60, 640, fakeAudio, fakeSignal, {
+    const options = {
       deckA: "warp-tunnel",
       deckB: "kaleido-bloom",
+      blend: "mix",
       crossfade: 0.5,
       autoCrossfade: false,
       bloom: true,
       mirror: false,
       kaleido: true,
       brightness: 1,
-    });
+    };
+    renderer.draw(1 / 60, 640, fakeAudio, fakeSignal, { ...options, deckB: "off" });
+    assert.equal(deleted.framebuffers.length, 0);
+    renderer.draw(1 / 60, 640, fakeAudio, fakeSignal, options);
+    renderer.draw(1 / 60, 640, fakeAudio, fakeSignal, { ...options, deckB: "off" });
+    assert.equal(deleted.framebuffers.length, 2, "disabling Deck B releases its targets immediately");
+    assert.equal(deleted.textures.length, 2);
+    renderer.draw(1 / 60, 640, fakeAudio, fakeSignal, options);
 
     assert.equal(renderer.isDisposed, false);
     renderer.dispose();
     assert.equal(renderer.isDisposed, true);
-    assert.equal(deleted.framebuffers.length, 2, "deletes both ping-pong FBOs");
-    assert.equal(deleted.textures.length, 3, "deletes ping, pong, and audio textures");
+    assert.equal(deleted.framebuffers.length, 6, "deletes both decks' FBOs, including the retired Deck B pair");
+    assert.equal(deleted.textures.length, 7, "deletes both decks' feedback textures and the shared audio texture");
+    assert.equal(new Set(deleted.framebuffers).size, 6, "never deletes the same framebuffer twice");
     assert.equal(deleted.buffers.length, 1, "deletes fullscreen triangle VBO");
     assert.equal(deleted.vaos.length, 1, "deletes fullscreen VAO");
     assert.equal(deleted.programs.length, 2, "deletes warp and display WebGL programs");
 
     // Second dispose() call is a safe no-op
     renderer.dispose();
-    assert.equal(deleted.framebuffers.length, 2);
+    assert.equal(deleted.framebuffers.length, 6);
     assert.equal(deleted.programs.length, 2);
 
     // Context-lost dispose skips GL deletes without throwing

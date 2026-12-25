@@ -4,12 +4,14 @@ import { AudioInput, type Signal } from "./audio";
 import { Renderer, type Look, type Mouse } from "./renderer";
 import { PipesRenderer, type PipesOptions } from "./pipes";
 import { MilkdropRenderer, type MilkdropOptions } from "./milkdrop";
+import { PaperxRenderer } from "./paperx";
 import { Emblem } from "./emblem";
 import { ClipRecorder } from "./recorder";
 import {
   formatPresetHash,
   initialShader,
   milkdropPresets,
+  paperxPresets,
   pipeThemes,
   recipeBySlug,
   recipeByValue,
@@ -18,7 +20,10 @@ import {
   styleSlugFromValue,
   styleValueFromSlug,
   type EngineId,
+  type MilkdropBlendMode,
+  type MilkdropDeckB,
   type MilkdropPresetId,
+  type PaperxPresetId,
   type PipeCameraMode,
   type PipeJointStyle,
   type PipeThemeId,
@@ -29,6 +34,7 @@ type Scene = (typeof community)[number];
 const shaders = new Map(community.map((scene) => [scene.id, scene]));
 const themeLabels = new Map<string, string>(pipeThemes.map(([id, label]) => [id, label]));
 const milkdropLabels = new Map<string, string>(milkdropPresets.map(([id, label]) => [id, label]));
+const paperxLabels = new Map<string, string>(paperxPresets.map(([id, label]) => [id, label]));
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -41,12 +47,13 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export function mountStudio(root: HTMLElement) {
   const get = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-rp-${name}]`)!;
   const stage = get<HTMLCanvasElement>("stage"), pipesCanvas = get<HTMLCanvasElement>("pipes");
-  const milkdropCanvas = get<HTMLCanvasElement>("milkdrop");
+  const milkdropCanvas = get<HTMLCanvasElement>("milkdrop"), paperxCanvas = get<HTMLCanvasElement>("paperx");
+  const canvases = { glsl: stage, pipes: pipesCanvas, milkdrop: milkdropCanvas, paperx: paperxCanvas };
   const aperture = get("aperture");
   const fallback = get("fallback"), status = get("status"), fps = get("fps"), running = get("running");
   const toast = get("toast");
   const controls = get<HTMLFieldSetElement>("controls"), transport = get<HTMLFieldSetElement>("transport");
-  const glslPanel = get("glsl-panel"), pipesPanel = get("pipes-panel"), milkdropPanel = get("milkdrop-panel");
+  const panels = { glsl: get("glsl-panel"), pipes: get("pipes-panel"), milkdrop: get("milkdrop-panel"), paperx: get("paperx-panel") };
   const engineButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rp-engine]"));
   const picker = get<HTMLSelectElement>("shader"), description = get("description");
   const recipe = get<HTMLSelectElement>("recipe"), style = get<HTMLSelectElement>("style");
@@ -57,10 +64,12 @@ export function mountStudio(root: HTMLElement) {
   const pipesWireframe = get<HTMLInputElement>("pipes-wireframe"), pipesAudio = get<HTMLInputElement>("pipes-audio");
   const pipesReset = get<HTMLButtonElement>("pipes-reset");
   const milkdropA = get<HTMLSelectElement>("milkdrop-a"), milkdropB = get<HTMLSelectElement>("milkdrop-b");
+  const milkdropBlend = get<HTMLSelectElement>("milkdrop-blend");
   const milkdropMix = get<HTMLInputElement>("milkdrop-mix"), milkdropMixValue = get("milkdrop-mix-value");
   const milkdropAuto = get<HTMLInputElement>("milkdrop-auto"), milkdropBloom = get<HTMLInputElement>("milkdrop-bloom");
   const milkdropMirror = get<HTMLInputElement>("milkdrop-mirror"), milkdropKaleido = get<HTMLInputElement>("milkdrop-kaleido");
   const milkdropReset = get<HTMLButtonElement>("milkdrop-reset");
+  const paperxPreset = get<HTMLSelectElement>("paperx-preset");
   const motion = get<HTMLButtonElement>("motion"), stamp = get<HTMLInputElement>("stamp");
   const theaterBtn = get<HTMLButtonElement>("theater"), theaterExit = get<HTMLButtonElement>("theater-exit");
   const copyLinkBtn = get<HTMLButtonElement>("copy-link");
@@ -85,6 +94,7 @@ export function mountStudio(root: HTMLElement) {
   let renderer: Renderer | undefined;
   let pipes: PipesRenderer | undefined;
   let milkdrop: MilkdropRenderer | undefined;
+  let paperx: PaperxRenderer | undefined;
   let draftPending = false;
   let paused = reduced.matches, visible = true, emblemVisible = true, meterVisible = true, away = false;
   let theater = false;
@@ -104,21 +114,28 @@ export function mountStudio(root: HTMLElement) {
   }
 
   function activeCanvas() {
-    return engine === "pipes" ? pipesCanvas : engine === "milkdrop" ? milkdropCanvas : stage;
+    return canvases[engine];
   }
 
   function hasActiveEngine() {
-    return engine === "pipes" ? Boolean(pipes) : engine === "milkdrop" ? Boolean(milkdrop) : Boolean(renderer);
+    switch (engine) {
+      case "glsl": return Boolean(renderer);
+      case "pipes": return Boolean(pipes);
+      case "milkdrop": return Boolean(milkdrop);
+      case "paperx": return Boolean(paperx);
+    }
   }
 
-  function formatCrossfadeLabel() {
-    if (milkdropAuto.checked) {
+  function updateBlendControls() {
+    const off = milkdropB.value === "off";
+    milkdropBlend.disabled = milkdropMix.disabled = milkdropAuto.disabled = off;
+    if (off) {
+      milkdropMixValue.textContent = "Deck B off";
+    } else if (milkdropAuto.checked) {
       milkdropMixValue.textContent = "Auto · A ↔ B";
-      return;
+    } else {
+      milkdropMixValue.textContent = Number(milkdropMix.value).toFixed(2);
     }
-    const pct = Number(milkdropMix.value);
-    const side = pct === 0 ? "Deck A" : pct === 100 ? "Deck B" : "Blend";
-    milkdropMixValue.textContent = `${pct}% · ${side}`;
   }
 
   function currentPreset(): PresetState {
@@ -136,12 +153,14 @@ export function mountStudio(root: HTMLElement) {
       wireframe: pipesWireframe.checked,
       pipesAudio: pipesAudio.checked,
       deckA: milkdropA.value as MilkdropPresetId,
-      deckB: milkdropB.value as MilkdropPresetId,
-      crossfade: Number(milkdropMix.value),
+      deckB: milkdropB.value as MilkdropDeckB,
+      blend: milkdropBlend.value as MilkdropBlendMode,
+      crossfade: Math.round(Number(milkdropMix.value) * 100),
       autoCrossfade: milkdropAuto.checked,
       bloom: milkdropBloom.checked,
       mirror: milkdropMirror.checked,
       kaleido: milkdropKaleido.checked,
+      hack: paperxPreset.value as PaperxPresetId,
       watermark: stamp.checked,
     };
   }
@@ -211,13 +230,15 @@ export function mountStudio(root: HTMLElement) {
       running.textContent = `3D Pipes · ${label}${suffix}`;
     } else if (engine === "milkdrop") {
       const labelA = milkdropLabels.get(milkdropA.value) ?? "Warp Tunnel";
-      const labelB = milkdropLabels.get(milkdropB.value) ?? "Kaleido Bloom";
+      const labelB = milkdropLabels.get(milkdropB.value);
       const mix = Number(milkdropMix.value);
-      if (milkdropAuto.checked || (mix > 0 && mix < 100)) {
+      if (labelB && (milkdropAuto.checked || (mix > 0 && mix < 1))) {
         running.textContent = `MilkDrop · ${labelA} ↔ ${labelB}`;
       } else {
-        running.textContent = `MilkDrop · ${mix >= 100 ? labelB : labelA}`;
+        running.textContent = `MilkDrop · ${mix >= 1 && labelB ? labelB : labelA}`;
       }
+    } else if (engine === "paperx") {
+      running.textContent = `PaperX · ${paperxLabels.get(paperxPreset.value) ?? "Hypertorus"}`;
     } else {
       running.textContent = liveSource === selected.source ? selected.title : `${selected.title} / edited`;
     }
@@ -232,7 +253,7 @@ export function mountStudio(root: HTMLElement) {
         ? "3D Pipes running"
         : engine === "milkdrop"
           ? "MilkDrop feedback running"
-          : "Renderer running";
+          : engine === "paperx" ? "PaperX running" : "Renderer running";
     motion.textContent = paused ? "Play motion" : "Pause motion";
     if (paused) fps.textContent = "Still";
   }
@@ -250,6 +271,9 @@ export function mountStudio(root: HTMLElement) {
     } else if (engine === "milkdrop") {
       milkdrop?.dispose();
       milkdrop = undefined;
+    } else if (engine === "paperx") {
+      paperx?.dispose();
+      paperx = undefined;
     } else {
       renderer = undefined;
     }
@@ -258,7 +282,7 @@ export function mountStudio(root: HTMLElement) {
     setEnabled(false);
     root.dataset.state = "unavailable";
     status.textContent = "Renderer unavailable";
-    fps.textContent = "— fps";
+    fps.textContent = "No fps";
     fallback.hidden = false;
     fallback.textContent = text;
   }
@@ -299,6 +323,17 @@ export function mountStudio(root: HTMLElement) {
     }
   }
 
+  function ensurePaperx(): boolean {
+    if (paperx) return true;
+    try {
+      paperx = new PaperxRenderer(paperxCanvas);
+      return true;
+    } catch (error) {
+      showFailure(message(error));
+      return false;
+    }
+  }
+
   function setEngine(nextEngine: EngineId, fromUser = false) {
     if (nextEngine !== engine && recorder.recording) {
       recorder.cancel();
@@ -312,23 +347,21 @@ export function mountStudio(root: HTMLElement) {
       pipes?.dispose();
       pipes = undefined;
     }
+    if (engine === "paperx" && nextEngine !== "paperx") {
+      paperx?.dispose();
+      paperx = undefined;
+    }
     engine = nextEngine;
     for (const btn of engineButtons) {
       btn.setAttribute("aria-pressed", String(btn.dataset.rpEngine === engine));
     }
-    const isGlsl = engine === "glsl";
-    const isPipes = engine === "pipes";
-    const isMilkdrop = engine === "milkdrop";
-    stage.hidden = !isGlsl;
-    pipesCanvas.hidden = !isPipes;
-    milkdropCanvas.hidden = !isMilkdrop;
-    glslPanel.hidden = !isGlsl;
-    pipesPanel.hidden = !isPipes;
-    milkdropPanel.hidden = !isMilkdrop;
-    editor.hidden = !isGlsl;
+    for (const id of Object.keys(canvases) as EngineId[]) {
+      canvases[id].hidden = panels[id].hidden = engine !== id;
+    }
+    editor.hidden = engine !== "glsl";
     updateRunningLabel();
 
-    const ok = isPipes ? ensurePipes() : isMilkdrop ? ensureMilkdrop() : ensureGlsl();
+    const ok = { glsl: ensureGlsl, pipes: ensurePipes, milkdrop: ensureMilkdrop, paperx: ensurePaperx }[engine]();
     if (ok) {
       setEnabled(true);
       fallback.hidden = true;
@@ -376,12 +409,14 @@ export function mountStudio(root: HTMLElement) {
 
     milkdropA.value = resolved.deckA;
     milkdropB.value = resolved.deckB;
-    milkdropMix.value = String(resolved.crossfade);
+    milkdropBlend.value = resolved.blend;
+    milkdropMix.value = String(resolved.crossfade / 100);
     milkdropAuto.checked = resolved.autoCrossfade;
     milkdropBloom.checked = resolved.bloom;
     milkdropMirror.checked = resolved.mirror;
     milkdropKaleido.checked = resolved.kaleido;
-    formatCrossfadeLabel();
+    updateBlendControls();
+    paperxPreset.value = resolved.hack;
 
     stamp.checked = resolved.watermark;
     watermark.hidden = !stamp.checked;
@@ -439,6 +474,16 @@ export function mountStudio(root: HTMLElement) {
     if (engine === "milkdrop") initialize();
   });
 
+  paperxCanvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    if (engine === "paperx") showFailure("WebGL stopped. PaperX will restore when the GPU reconnects.");
+    else paperx = undefined;
+  });
+  paperxCanvas.addEventListener("webglcontextrestored", () => {
+    paperx = undefined;
+    if (engine === "paperx") initialize();
+  });
+
   function look(): Look {
     return {
       recipe: Number(recipe.value),
@@ -462,8 +507,9 @@ export function mountStudio(root: HTMLElement) {
   function milkdropOptions(): MilkdropOptions {
     return {
       deckA: milkdropA.value as MilkdropPresetId,
-      deckB: milkdropB.value as MilkdropPresetId,
-      crossfade: Number(milkdropMix.value) / 100,
+      deckB: milkdropB.value as MilkdropDeckB,
+      blend: milkdropBlend.value as MilkdropBlendMode,
+      crossfade: Number(milkdropMix.value),
       autoCrossfade: milkdropAuto.checked,
       bloom: milkdropBloom.checked,
       mirror: milkdropMirror.checked,
@@ -536,6 +582,8 @@ export function mountStudio(root: HTMLElement) {
               pipes.draw(dt, targetSize, signal, pipesOptions());
             } else if (engine === "milkdrop" && milkdrop) {
               milkdrop.draw(dt, targetSize, audio, signal, milkdropOptions());
+            } else if (engine === "paperx" && paperx) {
+              paperx.draw(dt, targetSize, signal, paperxPreset.value as PaperxPresetId, Number(brightness.value) / 100);
             } else if (renderer) {
               renderer.draw(now, dt, targetSize, audio, signal, look(), mouse);
             }
@@ -566,9 +614,7 @@ export function mountStudio(root: HTMLElement) {
   }
   new MutationObserver(refreshTheme).observe(document.documentElement, { attributeFilter: ["data-theme"] });
   const resizeObserver = new ResizeObserver(invalidate);
-  resizeObserver.observe(stage);
-  resizeObserver.observe(pipesCanvas);
-  resizeObserver.observe(milkdropCanvas);
+  Object.values(canvases).forEach((canvas) => resizeObserver.observe(canvas));
   const intersection = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
       if (target === aperture) {
@@ -590,6 +636,8 @@ export function mountStudio(root: HTMLElement) {
     pipes = undefined;
     milkdrop?.dispose();
     milkdrop = undefined;
+    paperx?.dispose();
+    paperx = undefined;
     clearTimeout(timer);
     clearTimeout(toastTimer);
     clearTimeout(tapFlashTimer);
@@ -670,7 +718,7 @@ export function mountStudio(root: HTMLElement) {
       ? `pipes-${pipesTheme.value}`
       : engine === "milkdrop"
         ? `milkdrop-${milkdropA.value}`
-        : selected.id;
+        : engine === "paperx" ? `paperx-${paperxPreset.value}` : selected.id;
     recorder.start(activeCanvas(), stamp.checked ? watermark : null, label);
     invalidate();
   });
@@ -716,16 +764,25 @@ export function mountStudio(root: HTMLElement) {
   pipesReset.addEventListener("click", () => { pipes?.reset(); invalidate(); });
 
   milkdropA.addEventListener("change", () => { updateRunningLabel(); syncHash(true); invalidate(); });
-  milkdropB.addEventListener("change", () => { updateRunningLabel(); syncHash(true); invalidate(); });
+  milkdropB.addEventListener("change", () => {
+    if (milkdropBlend.disabled && milkdropB.value !== "off" && Number(milkdropMix.value) === 0) {
+      milkdropMix.value = "0.5";
+    }
+    updateBlendControls();
+    updateRunningLabel();
+    syncHash(true);
+    invalidate();
+  });
+  milkdropBlend.addEventListener("change", () => { syncHash(true); invalidate(); });
   milkdropMix.addEventListener("input", () => {
     if (milkdropAuto.checked) milkdropAuto.checked = false;
-    formatCrossfadeLabel();
+    updateBlendControls();
     updateRunningLabel();
     syncHash(true);
     invalidate();
   });
   milkdropAuto.addEventListener("change", () => {
-    formatCrossfadeLabel();
+    updateBlendControls();
     updateRunningLabel();
     syncHash(true);
     invalidate();
@@ -734,6 +791,15 @@ export function mountStudio(root: HTMLElement) {
   milkdropMirror.addEventListener("change", () => { syncHash(true); invalidate(); });
   milkdropKaleido.addEventListener("change", () => { syncHash(true); invalidate(); });
   milkdropReset.addEventListener("click", () => { milkdrop?.reset(); invalidate(); });
+
+  paperxPreset.addEventListener("change", () => { updateRunningLabel(); syncHash(true); invalidate(); });
+  paperxCanvas.addEventListener("pointermove", (event) => {
+    const rect = paperxCanvas.getBoundingClientRect();
+    if (!paperx || !rect.width || !rect.height) return;
+    paperx.point((event.clientX - rect.left) / rect.width, (rect.bottom - event.clientY) / rect.height);
+    invalidate();
+  });
+  paperxCanvas.addEventListener("pointerleave", () => { paperx?.point(0.5, 0.5); invalidate(); });
 
   // Pointer interaction for GLSL iMouse
   let pointer: number | undefined;
@@ -922,7 +988,7 @@ export function mountStudio(root: HTMLElement) {
     if (dropped && hasActiveEngine()) void audio.file(dropped);
   });
 
-  formatCrossfadeLabel();
+  updateBlendControls();
   applyPresetHash(window.location.hash, false);
   refreshTheme();
   initialize();

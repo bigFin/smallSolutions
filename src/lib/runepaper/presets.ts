@@ -37,8 +37,16 @@ export const recipes = [
 
 export const styles = ["Blend", "Pulse", "Drift", "Strobe", "Heat", "Aurora", "Liquid", "Prism", "Vortex"] as const;
 
-export const engines = ["glsl", "pipes", "milkdrop"] as const;
+export const engines = ["glsl", "pipes", "milkdrop", "paperx"] as const;
 export type EngineId = (typeof engines)[number];
+
+export const paperxPresets = [
+  ["glmatrix", "GLMatrix / Matrix Rain"],
+  ["hypertorus", "Hypertorus"],
+  ["cubic-grid", "Cubic Grid"],
+  ["starfield-warp", "Starfield Warp"],
+] as const;
+export type PaperxPresetId = (typeof paperxPresets)[number][0];
 
 export const pipeThemes = [
   ["classic", "Classic"],
@@ -78,6 +86,19 @@ export const milkdropPresets = [
   ["deep-nebula", "Deep Nebula"],
 ] as const;
 export type MilkdropPresetId = (typeof milkdropPresets)[number][0];
+export type MilkdropDeckB = MilkdropPresetId | "off";
+
+// The index in this list is also the display shader's blend mode ID.
+export const milkdropBlendModes = [
+  ["mix", "Mix"],
+  ["add", "Add"],
+  ["screen", "Screen"],
+  ["radial-split", "Radial Split"],
+  ["spiral-wipe", "Spiral Wipe"],
+  ["kaleido-merge", "Kaleido Merge"],
+  ["beat-crossfade", "Beat Crossfade"],
+] as const;
+export type MilkdropBlendMode = (typeof milkdropBlendModes)[number][0];
 
 export interface PresetState {
   engine: EngineId;
@@ -92,12 +113,14 @@ export interface PresetState {
   wireframe: boolean;
   pipesAudio: boolean;
   deckA: MilkdropPresetId;
-  deckB: MilkdropPresetId;
+  deckB: MilkdropDeckB;
+  blend: MilkdropBlendMode;
   crossfade: number;
   autoCrossfade: boolean;
   bloom: boolean;
   mirror: boolean;
   kaleido: boolean;
+  hack: PaperxPresetId;
   watermark: boolean;
 }
 
@@ -114,12 +137,14 @@ export const defaultPreset: PresetState = {
   wireframe: false,
   pipesAudio: true,
   deckA: "warp-tunnel",
-  deckB: "kaleido-bloom",
+  deckB: "off",
+  blend: "mix",
   crossfade: 0,
   autoCrossfade: false,
   bloom: true,
   mirror: false,
   kaleido: false,
+  hack: "hypertorus",
   watermark: false,
 };
 
@@ -134,6 +159,8 @@ const themeSet = new Set<string>(pipeThemes.map(([id]) => id));
 const jointSet = new Set<string>(pipeJoints.map(([id]) => id));
 const cameraSet = new Set<string>(pipeCameras.map(([id]) => id));
 const milkdropSet = new Set<string>(milkdropPresets.map(([id]) => id));
+const blendSet = new Set<string>(milkdropBlendModes.map(([id]) => id));
+const hackSet = new Set<string>(paperxPresets.map(([id]) => id));
 
 const MAX_HASH_LENGTH = 512;
 
@@ -226,7 +253,13 @@ export function parsePresetHash(hash: string): Partial<PresetState> {
   if (deckA && milkdropSet.has(deckA)) out.deckA = deckA as MilkdropPresetId;
 
   const deckB = (params.get("deckb") ?? params.get("deckB"))?.toLowerCase();
-  if (deckB && milkdropSet.has(deckB)) out.deckB = deckB as MilkdropPresetId;
+  if (deckB && (deckB === "off" || milkdropSet.has(deckB))) out.deckB = deckB as MilkdropDeckB;
+
+  const blend = params.get("blend")?.toLowerCase();
+  if (blend && blendSet.has(blend)) out.blend = blend as MilkdropBlendMode;
+
+  const hack = params.get("hack")?.toLowerCase();
+  if (hack && hackSet.has(hack)) out.hack = hack as PaperxPresetId;
 
   const crossfade = parsePercent(params.get("mix"));
   if (crossfade !== undefined) out.crossfade = crossfade;
@@ -256,6 +289,10 @@ export function resolvePresetHash(hash: string): PresetState | null {
     ...defaultPreset,
     ...parsed,
   };
+  // Old hand-written links could enable a crossfade without specifying Deck B.
+  if (resolved.engine === "milkdrop" && parsed.deckB === undefined && (resolved.crossfade > 0 || resolved.autoCrossfade)) {
+    resolved.deckB = "kaleido-bloom";
+  }
   if (parsed.recipe !== undefined && parsed.strength === undefined) {
     const entry = recipeBySlug(parsed.recipe);
     if (entry && entry[0] !== -1) resolved.strength = entry[3];
@@ -276,12 +313,15 @@ export function formatPresetHash(state: PresetState): string {
   } else if (state.engine === "milkdrop") {
     params.set("decka", milkdropSet.has(state.deckA) ? state.deckA : defaultPreset.deckA);
     params.set("deckb", milkdropSet.has(state.deckB) ? state.deckB : defaultPreset.deckB);
+    if (state.blend !== defaultPreset.blend && blendSet.has(state.blend)) params.set("blend", state.blend);
     const clampedMix = Math.max(0, Math.min(100, Math.round(state.crossfade)));
     if (clampedMix !== defaultPreset.crossfade) params.set("mix", String(clampedMix));
     if (state.autoCrossfade) params.set("auto", "1");
     if (!state.bloom) params.set("bloom", "0");
     if (state.mirror) params.set("mirror", "1");
     if (state.kaleido) params.set("kaleido", "1");
+  } else if (state.engine === "paperx") {
+    params.set("hack", hackSet.has(state.hack) ? state.hack : defaultPreset.hack);
   } else {
     const shader = shaderLookup.get(state.shader.toLowerCase()) ?? initialShader;
     const recipe = recipeLookup.has(state.recipe) ? state.recipe : defaultPreset.recipe;

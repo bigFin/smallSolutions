@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Zero-dependency WebGL2 MilkDrop-style ping-pong FBO feedback visualizer
-// with 8 curated GPL-3.0 presets, Dual-Deck crossfade + auto beat-crossfade,
+// with 8 curated GPL-3.0 presets, independent feedback decks and blend modes,
 // and real-time Bloom / Mirror / Kaleidoscope Post-FX.
 
 import type { AudioInput, Signal } from "./audio";
-import type { MilkdropPresetId } from "./presets";
+import { milkdropBlendModes, type MilkdropBlendMode, type MilkdropDeckB, type MilkdropPresetId } from "./presets.ts";
 
 export interface MilkdropOptions {
   deckA: MilkdropPresetId;
-  deckB: MilkdropPresetId;
+  deckB: MilkdropDeckB;
+  blend: MilkdropBlendMode;
   crossfade: number; // 0..1
   autoCrossfade: boolean;
   bloom: boolean;
@@ -52,12 +53,10 @@ uniform sampler2D uAudioTex;
 uniform vec2 uResolution;
 uniform float uTime;
 uniform float uDt;
-uniform int uPresetA;
-uniform int uPresetB;
-uniform float uMix;
-uniform vec4 uPointer; // xy in [0,1], z = active (0/1), w = strength
+uniform int uPreset;
+uniform vec4 uPointer; // xy in [0,1], z = held (0/1), w = strength
 uniform vec4 uAudioBands;      // level, bass, mid, treble
-uniform vec4 uAudioState;      // beat, active, 0, 0
+uniform vec4 uAudioState;      // beat, signal present, 0, 0
 uniform vec4 uAudioVisualizer; // impact, energy, drive, brightness
 
 const float PI = 3.14159265359;
@@ -128,7 +127,7 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
   outEval.chroma = 0.0018;
 
   if (id == 0) {
-    // 0: Warp Tunnel — hyperspace radial zoom + corkscrew spiral + circular oscilloscope ring
+    // 0: Warp Tunnel: hyperspace radial zoom + corkscrew spiral + circular oscilloscope ring
     float zoom = 1.0 - (0.020 + 0.036 * bass + 0.014 * beat) * stepScale * motion;
     float spin = (0.011 + 0.022 * mid + 0.012 * sin(t * 0.7)) * stepScale;
     vec2 wp = rot2(p * zoom, spin);
@@ -145,7 +144,7 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
     outEval.hueShift = 0.012;
     outEval.chroma = 0.0032;
   } else if (id == 1) {
-    // 1: Kaleido Bloom — 6-fold floral feedback fold + golden-jade petal emitter
+    // 1: Kaleido Bloom: 6-fold floral feedback fold + golden-jade petal emitter
     float petalRipple = cos(a * 6.0 + t * 0.9) * (0.011 + 0.018 * energy);
     float zoom = 1.0 - (0.016 + 0.024 * bass + petalRipple) * stepScale * motion;
     vec2 wp = rot2(p * zoom, (-0.008 + 0.016 * sin(t * 0.5)) * stepScale);
@@ -161,14 +160,14 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
     outEval.hueShift = 0.009;
     outEval.chroma = 0.0022;
   } else if (id == 2) {
-    // 2: Spiral Vortex — logarithmic swirl pulling twin audio ribbons around a core
+    // 2: Spiral Vortex: logarithmic swirl pulling twin audio ribbons around a core
     float swirl = (0.028 + 0.048 * drive + 0.02 * beat) / (r + 0.28) * stepScale * motion;
     float zoom = 1.0 - (0.012 + 0.022 * energy) * stepScale;
     vec2 wp = rot2(p * zoom, swirl);
 
     float arm1 = abs(fract((a + r * 6.5 - t * 1.8) / TAU) - 0.5);
     float arm2 = abs(fract((a + r * 6.5 - t * 1.8 + PI) / TAU) - 0.5);
-    float spiral = (exp(-arm1 * 34.0) + exp(-arm2 * 34.0)) * smoothstep(0.05, 0.24, r) * smoothstep(0.95, 0.35, r);
+    float spiral = (exp(-arm1 * 34.0) + exp(-arm2 * 34.0)) * smoothstep(0.05, 0.24, r) * (1.0 - smoothstep(0.35, 0.95, r));
     float ribbon = exp(-abs(r - (0.28 + 0.16 * wave + 0.12 * fft)) * 38.0);
     vec3 col = palette(r * 0.7 - t * 0.1, vec3(0.35, 0.42, 0.68), vec3(0.45, 0.48, 0.42), vec3(1.0, 0.9, 1.0), vec3(0.55, 0.25, 0.12));
     outEval.warpP = wp;
@@ -177,7 +176,7 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
     outEval.hueShift = -0.011;
     outEval.chroma = 0.0028;
   } else if (id == 3) {
-    // 3: Neon Rings — concentric beat shockwaves + glowing equator oscilloscope
+    // 3: Neon Rings: concentric beat shockwaves + glowing equator oscilloscope
     float radialPush = (0.017 + 0.032 * beat + 0.009 * sin(r * 16.0 - t * 4.2)) * stepScale * motion;
     vec2 dir = p / max(r, 0.001);
     vec2 wp = p - dir * radialPush;
@@ -185,7 +184,7 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
 
     float shockR = fract(t * 0.36) * 0.85 + 0.08;
     float shock = exp(-abs(r - shockR) * (36.0 - 12.0 * beat)) * (0.45 + 0.9 * beat);
-    float eqWave = exp(-abs(p.y - waveX * (0.26 + 0.22 * bass)) * 44.0) * smoothstep(1.15, 0.85, abs(p.x));
+    float eqWave = exp(-abs(p.y - waveX * (0.26 + 0.22 * bass)) * 44.0) * (1.0 - smoothstep(0.85, 1.15, abs(p.x)));
     vec3 shockCol = mix(vec3(1.0, 0.18, 0.68), vec3(0.15, 0.98, 0.82), fract(t * 0.2 + r));
     vec3 waveCol = mix(vec3(0.25, 0.95, 1.0), vec3(0.95, 1.0, 0.32), treble);
     outEval.warpP = wp;
@@ -194,12 +193,12 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
     outEval.hueShift = 0.016;
     outEval.chroma = 0.0038;
   } else if (id == 4) {
-    // 4: Cyber Lattice — geometric diamond grid shear + orthogonal laser oscilloscope
+    // 4: Cyber Lattice: geometric diamond grid shear + orthogonal laser oscilloscope
     vec2 shear = vec2(sin(p.y * 7.5 + t * 1.4), cos(p.x * 7.5 - t * 1.2)) * (0.008 + 0.015 * treble) * stepScale * motion;
     vec2 wp = p * (1.0 - (0.015 + 0.02 * bass) * stepScale) + shear;
 
     float diamond = abs(p.x) + abs(p.y);
-    float lattice = exp(-abs(fract(diamond * 3.5 - t * 0.45) - 0.5) * 42.0) * smoothstep(1.3, 0.1, diamond);
+    float lattice = exp(-abs(fract(diamond * 3.5 - t * 0.45) - 0.5) * 42.0) * (1.0 - smoothstep(0.1, 1.3, diamond));
     float laserH = exp(-abs(p.y - waveX * 0.22) * 52.0);
     float laserV = exp(-abs(p.x - sampleWave(clamp(p.y * 0.45 + 0.5, 0.0, 1.0)) * 0.22) * 52.0);
     vec3 gridCol = mix(vec3(0.12, 0.96, 0.52), vec3(0.18, 0.78, 1.0), 0.5 + 0.5 * sin(t + diamond * 4.0));
@@ -209,7 +208,7 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
     outEval.hueShift = 0.006;
     outEval.chroma = 0.0025;
   } else if (id == 5) {
-    // 5: Plasma Lotus — harmonic 8-lobe mandala + organic plasma flow
+    // 5: Plasma Lotus: harmonic 8-lobe mandala + organic plasma flow
     vec2 flow = vec2(sin(p.y * 4.8 + t * 1.3), cos(p.x * 4.8 - t * 1.1)) * (0.010 + 0.014 * mid) * stepScale * motion;
     vec2 wp = rot2(p * (1.0 - (0.014 + 0.024 * bass) * stepScale), 0.007 * stepScale) + flow;
 
@@ -225,7 +224,7 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
     outEval.hueShift = 0.010;
     outEval.chroma = 0.0024;
   } else if (id == 6) {
-    // 6: Liquid Prism — curl-like fluid shear + Lissajous ribbon + heavy chromatic prism trails
+    // 6: Liquid Prism: curl-like fluid shear + Lissajous ribbon + heavy chromatic prism trails
     vec2 curl = vec2(sin(p.y * 4.2 + t * 1.2) + 0.5 * cos(p.x * 6.0 - t), -sin(p.x * 4.2 - t * 0.9) + 0.5 * sin(p.y * 6.0 + t));
     vec2 wp = p * (1.0 - (0.013 + 0.02 * energy) * stepScale) + curl * (0.008 + 0.013 * drive) * stepScale * motion;
 
@@ -241,7 +240,7 @@ DeckEval evalPreset(int id, vec2 p, float r, float a, float t, float stepScale) 
     outEval.hueShift = 0.018;
     outEval.chroma = 0.0062;
   } else {
-    // 7: Deep Nebula — slow cosmic expansion, swirling nebula tendrils, starlight sparks
+    // 7: Deep Nebula: slow cosmic expansion, swirling nebula tendrils, starlight sparks
     float zoom = 1.0 - (0.009 + 0.018 * bass) * stepScale * motion;
     vec2 drift = vec2(cos(p.y * 3.1 + t * 0.6), sin(p.x * 3.1 - t * 0.5)) * (0.006 + 0.009 * energy) * stepScale;
     vec2 wp = rot2(p * zoom, (0.006 + 0.012 * mid) * stepScale) + drift;
@@ -271,30 +270,15 @@ void main() {
   float a = r > 0.0001 ? atan(localP.y, localP.x) : 0.0;
 
   float stepScale = clamp(uDt * 60.0, 0.0, 2.2);
-  float mixVal = smoothstep(0.0, 1.0, clamp(uMix, 0.0, 1.0));
+  DeckEval deck = evalPreset(uPreset, localP, r, a, uTime, stepScale);
 
-  DeckEval blended;
-  if (mixVal <= 0.001) {
-    blended = evalPreset(uPresetA, localP, r, a, uTime, stepScale);
-  } else if (mixVal >= 0.999) {
-    blended = evalPreset(uPresetB, localP, r, a, uTime, stepScale);
-  } else {
-    DeckEval ea = evalPreset(uPresetA, localP, r, a, uTime, stepScale);
-    DeckEval eb = evalPreset(uPresetB, localP, r, a, uTime, stepScale);
-    blended.warpP = mix(ea.warpP, eb.warpP, mixVal);
-    blended.emit = mix(ea.emit, eb.emit, mixVal);
-    blended.decay = mix(ea.decay, eb.decay, mixVal);
-    blended.hueShift = mix(ea.hueShift, eb.hueShift, mixVal);
-    blended.chroma = mix(ea.chroma, eb.chroma, mixVal);
-  }
-
-  vec2 warpUv = (blended.warpP + pointerP * (0.35 * uPointer.w)) / vec2(aspect, 1.0) * 0.5 + 0.5;
+  vec2 warpUv = (deck.warpP + pointerP * (0.35 * uPointer.w)) / vec2(aspect, 1.0) * 0.5 + 0.5;
 
   // Chromatic radial feedback sampling
   vec2 dUv = warpUv - 0.5;
   float dLen = length(dUv);
   vec2 radialDir = dLen > 1e-4 ? dUv / dLen : vec2(0.0);
-  float cOff = blended.chroma * (1.0 + uAudioState.x * 1.4);
+  float cOff = deck.chroma * (1.0 + uAudioState.x * 1.4);
   vec2 uvR = clamp(warpUv + radialDir * cOff, 0.002, 0.998);
   vec2 uvG = clamp(warpUv, 0.002, 0.998);
   vec2 uvB = clamp(warpUv - radialDir * cOff, 0.002, 0.998);
@@ -308,14 +292,14 @@ void main() {
   // Soft edge fade keeps feedback trails clean without hard border clamping streaks
   vec2 edgeDist = min(warpUv, 1.0 - warpUv);
   float edgeMask = smoothstep(0.0, 0.045, min(edgeDist.x, edgeDist.y));
-  float decay = pow(blended.decay, max(stepScale, 0.25));
-  vec3 feedback = hueRotate(prev, blended.hueShift * stepScale) * decay * edgeMask;
+  float decay = pow(deck.decay, max(stepScale, 0.25));
+  vec3 feedback = hueRotate(prev, deck.hueShift * stepScale) * decay * edgeMask;
 
   // Interactive pointer glow orb while dragging
   float pointerGlow = uPointer.z * exp(-length(p - pointerP) * 9.5) * 0.55;
   vec3 pointerCol = vec3(0.45, 0.95, 0.85) * pointerGlow;
 
-  vec3 color = clamp(feedback + blended.emit + pointerCol, 0.0, 3.5);
+  vec3 color = clamp(feedback + deck.emit + pointerCol, 0.0, 3.5);
   fragColor = vec4(color, 1.0);
 }`;
 
@@ -326,7 +310,10 @@ precision highp sampler2D;
 in vec2 vUv;
 out vec4 fragColor;
 
-uniform sampler2D uFrameTex;
+uniform sampler2D uFrameA;
+uniform sampler2D uFrameB;
+uniform int uBlendMode;
+uniform float uMix;
 uniform vec2 uResolution;
 uniform float uTime;
 uniform vec4 uAudioBands;
@@ -360,7 +347,33 @@ vec2 applySymmetry(vec2 uv) {
 }
 
 vec3 sampleFrame(vec2 uv) {
-  return texture(uFrameTex, applySymmetry(uv)).rgb;
+  uv = applySymmetry(uv);
+  // Blend endpoints are always the unmodified individual decks.
+  if (uMix <= 0.0) return texture(uFrameA, uv).rgb;
+  if (uMix >= 1.0) return texture(uFrameB, uv).rgb;
+  vec3 colA = texture(uFrameA, uv).rgb;
+  vec3 colB = texture(uFrameB, uv).rgb;
+  float w = uMix;
+  if (uBlendMode == 1 || uBlendMode == 2) {
+    // Both decks reach full strength at the midpoint, fading out toward the opposite end.
+    vec3 a = colA * min(1.0, 2.0 * (1.0 - w));
+    vec3 b = colB * min(1.0, 2.0 * w);
+    if (uBlendMode == 1) return a + b;
+    // Screen the normalized part and keep the HDR highlights for bloom.
+    return a + b - min(a, 1.0) * min(b, 1.0);
+  }
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+  float r = length(p);
+  float angle = r > 0.0001 ? atan(p.y, p.x) : 0.0;
+  if (uBlendMode >= 3 && uBlendMode <= 5) {
+    float split;
+    if (uBlendMode == 3) split = r / length(vec2(aspect, 1.0) * 0.5);
+    else if (uBlendMode == 4) split = fract(angle / (2.0 * PI) + r * 1.8 - uTime * 0.1);
+    else split = 0.5 + 0.5 * sin(angle * 8.0 + r * 4.0 + uTime * 0.6);
+    w = 1.0 - smoothstep(w - 0.02, w + 0.02, split);
+  }
+  return mix(colA, colB, w);
 }
 
 vec3 acesToneMap(vec3 x) {
@@ -407,9 +420,7 @@ const WARP_UNIFORMS = [
   "uResolution",
   "uTime",
   "uDt",
-  "uPresetA",
-  "uPresetB",
-  "uMix",
+  "uPreset",
   "uPointer",
   "uAudioBands",
   "uAudioState",
@@ -417,7 +428,10 @@ const WARP_UNIFORMS = [
 ] as const;
 
 const DISPLAY_UNIFORMS = [
-  "uFrameTex",
+  "uFrameA",
+  "uFrameB",
+  "uBlendMode",
+  "uMix",
   "uResolution",
   "uTime",
   "uAudioBands",
@@ -480,6 +494,15 @@ function createLinearTexture(gl: WebGL2RenderingContext): WebGLTexture {
   return tex;
 }
 
+interface DeckTarget {
+  textures: WebGLTexture[];
+  framebuffers: WebGLFramebuffer[];
+  read: number;
+  width: number;
+  height: number;
+  preset?: MilkdropPresetId;
+}
+
 export class MilkdropRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
@@ -489,18 +512,10 @@ export class MilkdropRenderer {
   private vao?: WebGLVertexArrayObject;
   private vbo?: WebGLBuffer;
   private audioTex?: WebGLTexture;
-  private pingTex?: WebGLTexture;
-  private pongTex?: WebGLTexture;
-  private pingFbo?: WebGLFramebuffer;
-  private pongFbo?: WebGLFramebuffer;
-
-  private fbWidth = 0;
-  private fbHeight = 0;
-  private readPing = true;
+  private deckA?: DeckTarget;
+  private deckB?: DeckTarget;
   private time = 0;
   private audioWasLive = false;
-  private needsClear = true;
-  private seeded = false;
   private disposed = false;
 
   // Dual-deck auto beat-crossfade state
@@ -555,20 +570,6 @@ export class MilkdropRenderer {
       this.audioTex = createLinearTexture(gl);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, AUDIO_WIDTH, 2, 0, gl.RED, gl.UNSIGNED_BYTE, null);
 
-      this.pingTex = createLinearTexture(gl);
-      this.pongTex = createLinearTexture(gl);
-
-      const pingFbo = gl.createFramebuffer();
-      const pongFbo = gl.createFramebuffer();
-      if (!pingFbo || !pongFbo) throw new Error("WebGL could not allocate MilkDrop feedback framebuffers.");
-      this.pingFbo = pingFbo;
-      this.pongFbo = pongFbo;
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, pingFbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.pingTex, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, pongFbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.pongTex, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, null);
     } catch (error) {
       if (vs) gl.deleteShader(vs);
@@ -585,8 +586,8 @@ export class MilkdropRenderer {
   }
 
   reset() {
-    this.needsClear = true;
-    this.seeded = false;
+    if (this.deckA) this.deckA.preset = undefined;
+    if (this.deckB) this.deckB.preset = undefined;
     this.time = 0;
     this.autoMix = 0;
     this.autoTarget = 1;
@@ -597,46 +598,69 @@ export class MilkdropRenderer {
     this.pointerStrength = 0;
   }
 
-  private ensureTargets(width: number, height: number) {
-    if (width === this.fbWidth && height === this.fbHeight) return;
+  private createDeck(): DeckTarget {
     const gl = this.gl;
-    const internalFormat = this.floatTarget ? gl.RGBA16F : gl.RGBA8;
-    const type = this.floatTarget ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
-    const targets: Array<[WebGLTexture, WebGLFramebuffer]> = [
-      [this.pingTex!, this.pingFbo!],
-      [this.pongTex!, this.pongFbo!],
-    ];
-    for (const [tex, fbo] of targets) {
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, gl.RGBA, type, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        throw new Error("The GPU could not allocate MilkDrop feedback buffers.");
+    const deck: DeckTarget = { textures: [], framebuffers: [], read: 0, width: 0, height: 0 };
+    gl.activeTexture(gl.TEXTURE0);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const tex = createLinearTexture(gl);
+        deck.textures.push(tex);
+        const fbo = gl.createFramebuffer();
+        if (!fbo) throw new Error("WebGL could not allocate a MilkDrop feedback framebuffer.");
+        deck.framebuffers.push(fbo);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       }
-      gl.viewport(0, 0, width, height);
-      gl.clearColor(0, 0, 0, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      return deck;
+    } catch (error) {
+      this.deleteDeck(deck);
+      throw error;
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    this.fbWidth = width;
-    this.fbHeight = height;
-    this.needsClear = false;
-    this.seeded = false;
   }
 
-  private clearTargets() {
+  private deleteDeck(deck: DeckTarget | undefined) {
+    if (!deck) return;
+    for (const fbo of deck.framebuffers) this.gl.deleteFramebuffer(fbo);
+    for (const tex of deck.textures) this.gl.deleteTexture(tex);
+  }
+
+  private drawDeck(deck: DeckTarget, preset: MilkdropPresetId, dt: number, width: number, height: number) {
     const gl = this.gl;
-    gl.viewport(0, 0, this.fbWidth, this.fbHeight);
-    gl.clearColor(0, 0, 0, 1);
-    for (const fbo of [this.pingFbo, this.pongFbo]) {
-      if (!fbo) continue;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+    const resized = width !== deck.width || height !== deck.height;
+    if (resized || preset !== deck.preset) {
+      const internalFormat = this.floatTarget ? gl.RGBA16F : gl.RGBA8;
+      const type = this.floatTarget ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.clearColor(0, 0, 0, 1);
+      for (let i = 0; i < 2; i++) {
+        if (resized) {
+          gl.bindTexture(gl.TEXTURE_2D, deck.textures[i]);
+          gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, gl.RGBA, type, null);
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, deck.framebuffers[i]);
+        if (resized && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error("The GPU could not allocate MilkDrop feedback buffers.");
+        }
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      deck.width = width;
+      deck.height = height;
+      deck.preset = preset;
+      deck.read = 0;
+    } else if (dt <= 0) {
+      return;
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.needsClear = false;
+
+    const write = 1 - deck.read;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, deck.framebuffers[write]);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, deck.textures[deck.read]);
+    const wu = this.warpProgram!.uniforms;
+    gl.uniform1i(wu.uPreset, PRESET_INDEX[preset]);
+    gl.uniform1f(wu.uDt, dt > 0 ? dt : 1 / 60);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    deck.read = write;
   }
 
   draw(dt: number, size: number, input: AudioInput, signal: Signal, options: MilkdropOptions) {
@@ -652,8 +676,14 @@ export class MilkdropRenderer {
     if (this.canvas.width !== width) this.canvas.width = width;
     if (this.canvas.height !== height) this.canvas.height = height;
 
-    this.ensureTargets(width, height);
-    if (this.needsClear) this.clearTargets();
+    const deckA = this.deckA ??= this.createDeck();
+    const presetB = options.deckB;
+    if (presetB === "off") {
+      this.deleteDeck(this.deckB);
+      this.deckB = undefined;
+    } else {
+      this.deckB ??= this.createDeck();
+    }
 
     // Update audio texture when live or transitioning to silent
     gl.activeTexture(gl.TEXTURE1);
@@ -665,7 +695,7 @@ export class MilkdropRenderer {
 
     // Update dual-deck crossfade (manual or beat-synced auto)
     let mix = Math.max(0, Math.min(1, options.crossfade));
-    if (options.autoCrossfade) {
+    if (this.deckB && options.autoCrossfade) {
       if (dt > 0) {
         this.beatCooldown = Math.max(0, this.beatCooldown - dt);
         this.autoHoldTime += dt;
@@ -704,48 +734,37 @@ export class MilkdropRenderer {
     gl.bindVertexArray(this.vao);
     gl.viewport(0, 0, width, height);
 
-    // Pass 1: Feedback warp + audio-reactive emitters (skip mutating when paused so frame freezes cleanly)
-    const shouldStep = dt > 0 || !this.seeded;
-    if (shouldStep) {
-      const readTex = this.readPing ? this.pingTex! : this.pongTex!;
-      const writeFbo = this.readPing ? this.pongFbo! : this.pingFbo!;
-      const wu = this.warpProgram.uniforms;
+    // Each deck feeds back only its own image. Blend controls never change its trails.
+    gl.useProgram(this.warpProgram.handle);
+    const wu = this.warpProgram.uniforms;
+    gl.uniform1i(wu.uPrevTex, 0);
+    gl.uniform1i(wu.uAudioTex, 1);
+    gl.uniform2f(wu.uResolution, width, height);
+    gl.uniform1f(wu.uTime, this.time);
+    gl.uniform4f(wu.uPointer, this.pointerX, this.pointerY, this.pointerHeld ? 1 : 0, this.pointerStrength);
+    gl.uniform4f(wu.uAudioBands, signal.level, signal.bass, signal.mid, signal.treble);
+    gl.uniform4f(wu.uAudioState, signal.beat, signal.active, 0, 0);
+    gl.uniform4f(wu.uAudioVisualizer, signal.impact, signal.energy, signal.drive, signal.brightness);
+    this.drawDeck(deckA, options.deckA, dt, width, height);
+    const deckB = this.deckB;
+    if (deckB && presetB !== "off") this.drawDeck(deckB, presetB, dt, width, height);
 
-      gl.bindFramebuffer(gl.FRAMEBUFFER, writeFbo);
-      gl.useProgram(this.warpProgram.handle);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, readTex);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.audioTex!);
-
-      gl.uniform1i(wu.uPrevTex, 0);
-      gl.uniform1i(wu.uAudioTex, 1);
-      gl.uniform2f(wu.uResolution, width, height);
-      gl.uniform1f(wu.uTime, this.time);
-      gl.uniform1f(wu.uDt, dt > 0 ? dt : 1 / 60);
-      gl.uniform1i(wu.uPresetA, PRESET_INDEX[options.deckA] ?? 0);
-      gl.uniform1i(wu.uPresetB, PRESET_INDEX[options.deckB] ?? 1);
-      gl.uniform1f(wu.uMix, mix);
-      gl.uniform4f(wu.uPointer, this.pointerX, this.pointerY, this.pointerHeld ? 1 : 0, this.pointerStrength);
-      gl.uniform4f(wu.uAudioBands, signal.level, signal.bass, signal.mid, signal.treble);
-      gl.uniform4f(wu.uAudioState, signal.beat, signal.active, 0, 0);
-      gl.uniform4f(wu.uAudioVisualizer, signal.impact, signal.energy, signal.drive, signal.brightness);
-
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      this.readPing = !this.readPing;
-      this.seeded = true;
+    if (options.blend === "beat-crossfade") {
+      // Add a short push toward B on each beat without changing either endpoint.
+      mix += 0.45 * signal.beat * (1 - Math.abs(2 * mix - 1));
     }
-
-    // Pass 2: Display composite with Bloom / Mirror / Kaleidoscope Post-FX
-    const currentTex = this.readPing ? this.pingTex! : this.pongTex!;
     const du = this.displayProgram.uniforms;
-
+    const frameA = deckA.textures[deckA.read];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(this.displayProgram.handle);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, currentTex);
-
-    gl.uniform1i(du.uFrameTex, 0);
+    gl.bindTexture(gl.TEXTURE_2D, frameA);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, deckB ? deckB.textures[deckB.read] : frameA);
+    gl.uniform1i(du.uFrameA, 0);
+    gl.uniform1i(du.uFrameB, 2);
+    gl.uniform1i(du.uBlendMode, milkdropBlendModes.findIndex(([id]) => id === options.blend));
+    gl.uniform1f(du.uMix, deckB ? mix : 0);
     gl.uniform2f(du.uResolution, width, height);
     gl.uniform1f(du.uTime, this.time);
     gl.uniform4f(du.uAudioBands, signal.level, signal.bass, signal.mid, signal.treble);
@@ -769,20 +788,17 @@ export class MilkdropRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.useProgram(null);
-      if (this.pingFbo) gl.deleteFramebuffer(this.pingFbo);
-      if (this.pongFbo) gl.deleteFramebuffer(this.pongFbo);
-      if (this.pingTex) gl.deleteTexture(this.pingTex);
-      if (this.pongTex) gl.deleteTexture(this.pongTex);
+      this.deleteDeck(this.deckA);
+      this.deleteDeck(this.deckB);
       if (this.audioTex) gl.deleteTexture(this.audioTex);
       if (this.vbo) gl.deleteBuffer(this.vbo);
       if (this.vao) gl.deleteVertexArray(this.vao);
       if (this.warpProgram) gl.deleteProgram(this.warpProgram.handle);
       if (this.displayProgram) gl.deleteProgram(this.displayProgram.handle);
     }
-    this.pingFbo = this.pongFbo = undefined;
-    this.pingTex = this.pongTex = this.audioTex = undefined;
+    this.deckA = this.deckB = undefined;
+    this.audioTex = undefined;
     this.vbo = this.vao = undefined;
     this.warpProgram = this.displayProgram = undefined;
-    this.fbWidth = this.fbHeight = 0;
   }
 }
