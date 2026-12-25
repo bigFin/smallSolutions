@@ -12,16 +12,79 @@ export const silent: Signal = {
   level: 0, bass: 0, mid: 0, treble: 0, beat: 0, active: 0, impact: 0, energy: 0, drive: 0, brightness: 0,
 };
 export const audioWidth = 512;
+export const DEFAULT_BPM = 124;
+export const MIN_BPM = 40;
+export const MAX_BPM = 240;
+
+const TAP_WINDOW_SIZE = 8;
+const TAP_RESET_MS = 2200;
 const fftSize = audioWidth * 2;
 const rate = 48000;
 const tau = 2 * Math.PI;
 const clamp = (n: number) => Math.max(0, Math.min(n, 1));
+const clampBpm = (bpm: number) => Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(bpm)));
 const byte = (n: number) => Math.round(clamp(n) * 255);
 const spectrumByte = (amplitude: number) => byte((20 * Math.log10(Math.max(amplitude, 1e-5)) + 100) / 70);
 
-export function testBeat(seconds: number, interval: number): Signal {
-  const phase = seconds * 124 / 60 % 1;
-  const age = phase * 60 / 124;
+export interface TapResult {
+  bpm: number;
+  taps: number;
+  locked: boolean;
+  downbeatMs: number;
+}
+
+export class TapTempo {
+  private timestamps: number[] = [];
+  private currentBpm = DEFAULT_BPM;
+
+  get bpm() {
+    return this.currentBpm;
+  }
+
+  get count() {
+    return this.timestamps.length;
+  }
+
+  reset(bpm = DEFAULT_BPM) {
+    this.timestamps = [];
+    this.currentBpm = clampBpm(bpm);
+  }
+
+  tap(nowMs: number): TapResult {
+    if (this.timestamps.length > 0) {
+      const gap = nowMs - this.timestamps[this.timestamps.length - 1];
+      if (gap <= 0 || gap > TAP_RESET_MS) {
+        this.timestamps = [];
+      }
+    }
+    this.timestamps.push(nowMs);
+    if (this.timestamps.length > TAP_WINDOW_SIZE) {
+      this.timestamps.shift();
+    }
+    const taps = this.timestamps.length;
+    if (taps >= 2) {
+      let intervalSum = 0;
+      for (let i = 1; i < taps; i++) {
+        intervalSum += this.timestamps[i] - this.timestamps[i - 1];
+      }
+      const avgIntervalMs = intervalSum / (taps - 1);
+      if (avgIntervalMs > 0) {
+        this.currentBpm = clampBpm(60_000 / avgIntervalMs);
+      }
+    }
+    return {
+      bpm: this.currentBpm,
+      taps,
+      locked: taps >= 2,
+      downbeatMs: nowMs,
+    };
+  }
+}
+
+export function testBeat(seconds: number, interval: number, bpm = DEFAULT_BPM): Signal {
+  const tempo = Math.max(MIN_BPM, Math.min(MAX_BPM, bpm));
+  const phase = ((seconds * tempo / 60) % 1 + 1) % 1;
+  const age = phase * 60 / tempo;
   const bass = 0.1 + 0.9 * Math.exp(-age * 9);
   const mid = 0.28 + 0.18 * Math.sin(tau * phase);
   const hat = 0.12 + 0.68 * Math.exp(-10 * (phase * 2 % 1));
@@ -85,6 +148,8 @@ export class AudioInput {
   private readonly pcm = new Float32Array(fftSize);
   private readonly spectrum = new Float32Array(audioWidth);
   private readonly synthetic = new TestTexture();
+  private readonly tapper = new TapTempo();
+  private readonly changed: () => void;
   private context?: AudioContext;
   private analyser?: AnalyserNode;
   private source?: AudioNode;
@@ -101,12 +166,15 @@ export class AudioInput {
   mode: AudioMode = "silent";
   pendingKind?: "microphone" | "file";
   message = "No audio source";
+  get bpm() { return this.tapper.bpm; }
   get sampleRate() { return this.mode === "test" ? rate : this.context?.sampleRate ?? rate; }
   get channelTime() { return this.last; }
   get hasTexture() { return this.mode === "test" || this.mode === "file" || this.mode === "microphone"; }
   get canPlay() { return Boolean(this.pendingBuffer); }
 
-  constructor(private readonly changed: () => void) {}
+  constructor(changed: () => void) {
+    this.changed = changed;
+  }
 
   stop(message = "No audio source") {
     this.generation++;
@@ -137,8 +205,24 @@ export class AudioInput {
     if (wasTest) return;
     this.origin = performance.now();
     this.mode = "test";
-    this.message = "TestBeat · 124 BPM · silent simulation";
+    this.message = `TestBeat · ${this.bpm} BPM · silent simulation`;
     this.changed();
+  }
+
+  tapTempo(now = performance.now()): TapResult {
+    const result = this.tapper.tap(now);
+    const wasTest = this.mode === "test";
+    if (!wasTest) {
+      this.stop();
+    }
+    this.origin = result.downbeatMs;
+    this.last = 0;
+    this.mode = "test";
+    this.message = result.locked
+      ? `TestBeat · ${result.bpm} BPM (synced · ${result.taps} taps) · silent simulation`
+      : `TestBeat · ${result.bpm} BPM · tap again to lock tempo`;
+    this.changed();
+    return result;
   }
 
   private start(kind: "microphone" | "file", message: string) {
@@ -250,7 +334,7 @@ export class AudioInput {
   sample(now: number): Signal {
     if (this.mode === "test") {
       const seconds = Math.max(0, now - this.origin) / 1000;
-      const s = testBeat(seconds, seconds - this.last);
+      const s = testBeat(seconds, seconds - this.last, this.bpm);
       this.last = seconds;
       this.synthetic.update(this.pixels, seconds, s);
       return s;

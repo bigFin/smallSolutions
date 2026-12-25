@@ -2,6 +2,7 @@
 export {
   engines,
   initialShader,
+  milkdropPresets,
   pipeCameras,
   pipeJoints,
   pipeThemes,

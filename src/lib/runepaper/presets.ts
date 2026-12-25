@@ -37,7 +37,7 @@ export const recipes = [
 
 export const styles = ["Blend", "Pulse", "Drift", "Strobe", "Heat", "Aurora", "Liquid", "Prism", "Vortex"] as const;
 
-export const engines = ["glsl", "pipes"] as const;
+export const engines = ["glsl", "pipes", "milkdrop"] as const;
 export type EngineId = (typeof engines)[number];
 
 export const pipeThemes = [
@@ -67,6 +67,18 @@ export const pipeCameras = [
 ] as const;
 export type PipeCameraMode = (typeof pipeCameras)[number][0];
 
+export const milkdropPresets = [
+  ["warp-tunnel", "Warp Tunnel"],
+  ["kaleido-bloom", "Kaleido Bloom"],
+  ["spiral-vortex", "Spiral Vortex"],
+  ["neon-rings", "Neon Rings"],
+  ["cyber-lattice", "Cyber Lattice"],
+  ["plasma-lotus", "Plasma Lotus"],
+  ["liquid-prism", "Liquid Prism"],
+  ["deep-nebula", "Deep Nebula"],
+] as const;
+export type MilkdropPresetId = (typeof milkdropPresets)[number][0];
+
 export interface PresetState {
   engine: EngineId;
   shader: string;
@@ -79,6 +91,13 @@ export interface PresetState {
   camera: PipeCameraMode;
   wireframe: boolean;
   pipesAudio: boolean;
+  deckA: MilkdropPresetId;
+  deckB: MilkdropPresetId;
+  crossfade: number;
+  autoCrossfade: boolean;
+  bloom: boolean;
+  mirror: boolean;
+  kaleido: boolean;
   watermark: boolean;
 }
 
@@ -94,6 +113,13 @@ export const defaultPreset: PresetState = {
   camera: "orbit",
   wireframe: false,
   pipesAudio: true,
+  deckA: "warp-tunnel",
+  deckB: "kaleido-bloom",
+  crossfade: 0,
+  autoCrossfade: false,
+  bloom: true,
+  mirror: false,
+  kaleido: false,
   watermark: false,
 };
 
@@ -107,6 +133,7 @@ const engineSet = new Set<string>(engines);
 const themeSet = new Set<string>(pipeThemes.map(([id]) => id));
 const jointSet = new Set<string>(pipeJoints.map(([id]) => id));
 const cameraSet = new Set<string>(pipeCameras.map(([id]) => id));
+const milkdropSet = new Set<string>(milkdropPresets.map(([id]) => id));
 
 const MAX_HASH_LENGTH = 512;
 
@@ -195,6 +222,27 @@ export function parsePresetHash(hash: string): Partial<PresetState> {
   const pipesAudio = parseFlag(params.get("audio"));
   if (pipesAudio !== undefined) out.pipesAudio = pipesAudio;
 
+  const deckA = (params.get("decka") ?? params.get("deckA"))?.toLowerCase();
+  if (deckA && milkdropSet.has(deckA)) out.deckA = deckA as MilkdropPresetId;
+
+  const deckB = (params.get("deckb") ?? params.get("deckB"))?.toLowerCase();
+  if (deckB && milkdropSet.has(deckB)) out.deckB = deckB as MilkdropPresetId;
+
+  const crossfade = parsePercent(params.get("mix"));
+  if (crossfade !== undefined) out.crossfade = crossfade;
+
+  const autoCrossfade = parseFlag(params.get("auto"));
+  if (autoCrossfade !== undefined) out.autoCrossfade = autoCrossfade;
+
+  const bloom = parseFlag(params.get("bloom"));
+  if (bloom !== undefined) out.bloom = bloom;
+
+  const mirror = parseFlag(params.get("mirror"));
+  if (mirror !== undefined) out.mirror = mirror;
+
+  const kaleido = parseFlag(params.get("kaleido"));
+  if (kaleido !== undefined) out.kaleido = kaleido;
+
   const watermark = parseFlag(params.get("watermark"));
   if (watermark !== undefined) out.watermark = watermark;
 
@@ -225,6 +273,15 @@ export function formatPresetHash(state: PresetState): string {
     params.set("camera", cameraSet.has(state.camera) ? state.camera : defaultPreset.camera);
     if (state.wireframe) params.set("wireframe", "1");
     if (!state.pipesAudio) params.set("audio", "0");
+  } else if (state.engine === "milkdrop") {
+    params.set("decka", milkdropSet.has(state.deckA) ? state.deckA : defaultPreset.deckA);
+    params.set("deckb", milkdropSet.has(state.deckB) ? state.deckB : defaultPreset.deckB);
+    const clampedMix = Math.max(0, Math.min(100, Math.round(state.crossfade)));
+    if (clampedMix !== defaultPreset.crossfade) params.set("mix", String(clampedMix));
+    if (state.autoCrossfade) params.set("auto", "1");
+    if (!state.bloom) params.set("bloom", "0");
+    if (state.mirror) params.set("mirror", "1");
+    if (state.kaleido) params.set("kaleido", "1");
   } else {
     const shader = shaderLookup.get(state.shader.toLowerCase()) ?? initialShader;
     const recipe = recipeLookup.has(state.recipe) ? state.recipe : defaultPreset.recipe;

@@ -6,13 +6,17 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   defaultPreset,
+  engines,
   formatPresetHash,
+  milkdropPresets,
   parsePresetHash,
   pipeCameras,
   pipeJoints,
   pipeThemes,
   resolvePresetHash,
 } from "../src/lib/runepaper/presets.ts";
+import { DEFAULT_BPM, MAX_BPM, MIN_BPM, TapTempo, testBeat } from "../src/lib/runepaper/audio.ts";
+import { MilkdropRenderer } from "../src/lib/runepaper/milkdrop.ts";
 import { ClipRecorder } from "../src/lib/runepaper/recorder.ts";
 
 const output = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -107,6 +111,7 @@ test("RunePaper Studio ships the original licensed catalog and a route-only brow
   assert.match(license, /GNU GENERAL PUBLIC LICENSE\s+Version 3/);
   const source = readFileSync(join(output, "runepaper-assets/source.txt"), "utf8");
   assert.match(source, /^Modified 2026-12-23 for the browser:/m);
+  assert.match(source, /^Modified 2026-12-24:/m);
   const catalog = JSON.parse(source.match(/===== src\/lib\/runepaper\/community\.json =====\n([\s\S]*?)\n=====/)?.[1]);
   assert.deepEqual(catalog.map(({ id }) => id), ids);
   assert.ok(catalog.every(({ author, license, source }) => author === "RunePaper" && license === "GPL-3.0-only" &&
@@ -114,17 +119,21 @@ test("RunePaper Studio ships the original licensed catalog and a route-only brow
   // Concatenated source bytes, in catalog order, copied from RunePaper aa2a10e7.
   assert.equal(createHash("sha256").update(catalog.map(({ source }) => source).join("")).digest("hex"),
     "450af61bb8b5b548304e899d40777474325c7e1fb073d18976b9a442f4e7784a");
-  for (const file of ["audio.ts", "emblem.ts", "pipes.ts", "presets.ts", "recipes.glsl", "recorder.ts", "renderer.ts", "studio.ts", "visuals.glsl"]) {
+  for (const file of ["audio.ts", "emblem.ts", "milkdrop.ts", "pipes.ts", "presets.ts", "recipes.glsl", "recorder.ts", "renderer.ts", "studio.ts", "visuals.glsl"]) {
     assert.ok(source.includes(`===== src/lib/runepaper/${file} =====`), `source.txt includes ${file}`);
   }
 });
 
-test("RunePaper ships the 3D Pipes WebGL2 engine, Theater Mode, preset links, and WebM clip recorder", () => {
+test("RunePaper ships all 3 WebGL2 engines (GLSL, 3D Pipes, MilkDrop), Tap BPM, Theater Mode, preset links, and WebM clip recorder", () => {
   const html = readFileSync(join(output, "runepaper/index.html"), "utf8");
+  assert.deepEqual([...engines], ["glsl", "pipes", "milkdrop"]);
   assert.match(html, /data-rp-engine="glsl" aria-pressed="true"/);
   assert.match(html, /data-rp-engine="pipes" aria-pressed="false"/);
+  assert.match(html, /data-rp-engine="milkdrop" aria-pressed="false"/);
   assert.match(html, /<canvas\b[^>]*\bdata-rp-pipes\b[^>]*\bhidden\b/);
   assert.match(html, /data-rp-pipes-panel\b[^>]*\bhidden\b/);
+  assert.match(html, /<canvas\b[^>]*\bdata-rp-milkdrop\b[^>]*\bhidden\b/);
+  assert.match(html, /data-rp-milkdrop-panel\b[^>]*\bhidden\b/);
 
   const themePicker = html.match(/<select\b[^>]*\bdata-rp-pipes-theme\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
   assert.ok(themePicker, "3D Pipes theme picker is present");
@@ -149,6 +158,35 @@ test("RunePaper ships the 3D Pipes WebGL2 engine, Theater Mode, preset links, an
   assert.match(html, /data-rp-pipes-audio\b[^>]*\bchecked\b/);
   assert.match(html, /data-rp-pipes-reset/);
 
+  // MilkDrop Dual-Deck presets & Post-FX controls
+  const expectedMilkdrop = [
+    "warp-tunnel",
+    "kaleido-bloom",
+    "spiral-vortex",
+    "neon-rings",
+    "cyber-lattice",
+    "plasma-lotus",
+    "liquid-prism",
+    "deep-nebula",
+  ];
+  assert.deepEqual(milkdropPresets.map(([id]) => id), expectedMilkdrop);
+  const deckAPicker = html.match(/<select\b[^>]*\bdata-rp-milkdrop-a\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  const deckBPicker = html.match(/<select\b[^>]*\bdata-rp-milkdrop-b\b[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(deckAPicker, "MilkDrop Deck A picker is present");
+  assert.ok(deckBPicker, "MilkDrop Deck B picker is present");
+  assert.deepEqual([...deckAPicker.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), expectedMilkdrop);
+  assert.deepEqual([...deckBPicker.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), expectedMilkdrop);
+  assert.match(html, /data-rp-milkdrop-mix\b/);
+  assert.match(html, /data-rp-milkdrop-auto\b/);
+  assert.match(html, /data-rp-milkdrop-bloom\b[^>]*\bchecked\b/);
+  assert.match(html, /data-rp-milkdrop-mirror\b/);
+  assert.match(html, /data-rp-milkdrop-kaleido\b/);
+  assert.match(html, /data-rp-milkdrop-reset\b/);
+
+  // Tap Tempo BPM Sync controls
+  assert.match(html, /data-rp-tap\b/);
+  assert.match(html, /data-rp-bpm\b[^>]*>124 BPM</);
+
   // Theater / Zen mode controls
   assert.match(html, /data-rp-theater\b[^>]*aria-pressed="false"/);
   assert.match(html, /data-rp-theater-exit\b[^>]*\bhidden\b/);
@@ -159,7 +197,7 @@ test("RunePaper ships the 3D Pipes WebGL2 engine, Theater Mode, preset links, an
   assert.match(html, /data-rp-record\b[^>]*aria-pressed="false"/);
   assert.match(html, /data-rp-record-note\b[^>]*\bhidden\b/);
 
-  // Inspect bundled client script for engine, recorder, and theater wiring
+  // Inspect bundled client script for engine, recorder, MilkDrop, Tap BPM, and theater wiring
   const assets = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+\.js)"/g)].map((match) => match[1]);
   const runner = assets.find((url) => url.startsWith(`${base}_astro/runepaper.`));
   assert.ok(runner);
@@ -169,7 +207,8 @@ test("RunePaper ships the 3D Pipes WebGL2 engine, Theater Mode, preset links, an
   assert.match(script, /video\/webm/, "recorder targets video/webm");
   assert.match(script, /rp-theater-lock/, "theater mode toggles viewport scroll lock");
   assert.match(script, /Clip recording cancelled on engine switch/, "engine switch cancels active clip recording");
-  assert.match(script, /deleteVertexArray/, "PipesRenderer.dispose() releases WebGL VAOs and buffers");
+  assert.match(script, /deleteVertexArray/, "PipesRenderer/MilkdropRenderer dispose() releases WebGL VAOs");
+  assert.match(script, /deleteFramebuffer/, "MilkdropRenderer.dispose() releases ping-pong WebGL FBOs");
 });
 
 test("RunePaper preset URL hash round-trips cleanly and sanitizes unknown or malicious params", () => {
@@ -215,15 +254,58 @@ test("RunePaper preset URL hash round-trips cleanly and sanitizes unknown or mal
     brightness: 80,
   });
 
+  const milkdropHash = formatPresetHash({
+    ...defaultPreset,
+    engine: "milkdrop",
+    deckA: "spiral-vortex",
+    deckB: "liquid-prism",
+    crossfade: 45,
+    autoCrossfade: true,
+    bloom: false,
+    mirror: true,
+    kaleido: true,
+    brightness: 85,
+  });
+  assert.equal(
+    milkdropHash,
+    "#engine=milkdrop&decka=spiral-vortex&deckb=liquid-prism&mix=45&auto=1&bloom=0&mirror=1&kaleido=1&brightness=85",
+  );
+  assert.deepEqual(parsePresetHash(milkdropHash), {
+    engine: "milkdrop",
+    deckA: "spiral-vortex",
+    deckB: "liquid-prism",
+    crossfade: 45,
+    autoCrossfade: true,
+    bloom: false,
+    mirror: true,
+    kaleido: true,
+    brightness: 85,
+  });
+
   // Unknown, malformed, out-of-range, and malicious values are safely ignored
-  const hostile = "#engine=evil&shader=<script>alert(1)</script>&recipe=../../etc&style=Aurora&theme=vapor&joints=teapot&camera=bogus&strength=999&brightness=-5&wireframe=yes&__proto__=polluted&constructor=bad&unknown=1";
+  const hostile = "#engine=evil&shader=<script>alert(1)</script>&recipe=../../etc&style=Aurora&theme=vapor&joints=teapot&camera=bogus&decka=bad-preset&deckb=deep-nebula&mix=150&auto=yes&bloom=maybe&kaleido=2&strength=999&brightness=-5&wireframe=yes&__proto__=polluted&constructor=bad&unknown=1";
   const parsed = parsePresetHash(hostile);
-  assert.deepEqual(parsed, { style: "aurora", theme: "vapor", joints: "teapot" });
+  assert.deepEqual(parsed, { style: "aurora", theme: "vapor", joints: "teapot", deckB: "deep-nebula" });
   assert.equal(({}).polluted, undefined);
   assert.deepEqual(parsePresetHash(`#${"a=1&".repeat(200)}`), {});
   assert.deepEqual(parsePresetHash("#not-a-query"), {});
 
   // Resolving a minimal preset resets omitted optional fields to canonical defaults
+  const minimalMilkdrop = resolvePresetHash("#engine=milkdrop&decka=plasma-lotus");
+  assert.deepEqual(minimalMilkdrop, {
+    ...defaultPreset,
+    engine: "milkdrop",
+    deckA: "plasma-lotus",
+    deckB: "kaleido-bloom",
+    crossfade: 0,
+    autoCrossfade: false,
+    bloom: true,
+    mirror: false,
+    kaleido: false,
+    brightness: 100,
+    watermark: false,
+  });
+
   const minimalPipes = resolvePresetHash("#engine=pipes&theme=nord");
   assert.deepEqual(minimalPipes, {
     ...defaultPreset,
@@ -251,6 +333,213 @@ test("RunePaper preset URL hash round-trips cleanly and sanitizes unknown or mal
 
   assert.equal(resolvePresetHash("#unknown=1"), null);
   assert.equal(resolvePresetHash(""), null);
+});
+
+test("TapTempo averages 4-8 taps, clamps 40..240 BPM, resets after idle gaps, and syncs testBeat phase", () => {
+  const tapper = new TapTempo();
+  assert.equal(tapper.bpm, DEFAULT_BPM);
+
+  // Tap 1 sets anchor without locking a new BPM yet
+  const first = tapper.tap(1000);
+  assert.equal(first.locked, false);
+  assert.equal(first.taps, 1);
+  assert.equal(first.downbeatMs, 1000);
+
+  // 5 taps at 500ms intervals => exact 120 BPM
+  let last = first;
+  for (let i = 1; i <= 4; i++) {
+    last = tapper.tap(1000 + i * 500);
+  }
+  assert.equal(last.locked, true);
+  assert.equal(last.taps, 5);
+  assert.equal(last.bpm, 120);
+
+  // Sliding window caps at 8 taps and adapts to a new tempo (400ms => 150 BPM)
+  let t = 3000;
+  for (let i = 0; i < 8; i++) {
+    t += 400;
+    last = tapper.tap(t);
+  }
+  assert.equal(last.taps, 8);
+  assert.equal(last.bpm, 150);
+
+  // Idle pause > 2.2s starts a fresh tap series
+  const afterPause = tapper.tap(t + 3000);
+  assert.equal(afterPause.taps, 1);
+  assert.equal(afterPause.locked, false);
+  assert.equal(afterPause.bpm, 150);
+
+  // Fast taps clamp to MAX_BPM (240)
+  const fast = tapper.tap(t + 3100); // 100ms => 600 BPM -> clamped 240
+  assert.equal(fast.bpm, MAX_BPM);
+
+  // Slow taps within reset window clamp to MIN_BPM (40)
+  tapper.reset();
+  tapper.tap(10000);
+  const slow = tapper.tap(11900); // 1900ms => ~31.6 BPM -> clamped 40
+  assert.equal(slow.bpm, MIN_BPM);
+
+  // testBeat respects tapped BPM and downbeat phase
+  const bpm = 150; // 0.4s per beat
+  const atDownbeat = testBeat(0, 0.016, bpm);
+  const atMidBeat = testBeat(0.2, 0.016, bpm);
+  const atSecondBeat = testBeat(0.402, 0.016, bpm);
+  assert.equal(atDownbeat.beat, 1);
+  assert.equal(atDownbeat.bass, 1);
+  assert.ok(atMidBeat.beat < 0.1, "mid-beat decays below 0.1");
+  assert.equal(atSecondBeat.beat, 1, "second beat hits onset right at 60/bpm");
+  assert.equal(atSecondBeat.bass, 1);
+});
+
+test("MilkdropRenderer.dispose() deletes all FBOs, textures, buffers, VAOs, and programs cleanly", () => {
+  function createMockWebGL2(contextLost = false) {
+    let lost = contextLost;
+    let nextId = 1;
+    const deleted = {
+      framebuffers: [],
+      textures: [],
+      buffers: [],
+      vaos: [],
+      programs: [],
+      shaders: [],
+    };
+    const gl = {
+      VERTEX_SHADER: 0x8b31,
+      FRAGMENT_SHADER: 0x8b30,
+      COMPILE_STATUS: 0x8b81,
+      LINK_STATUS: 0x8b82,
+      ARRAY_BUFFER: 0x8892,
+      STATIC_DRAW: 0x88e4,
+      FLOAT: 0x1406,
+      TEXTURE_2D: 0x0de1,
+      TEXTURE0: 0x84c0,
+      TEXTURE1: 0x84c1,
+      TEXTURE_MIN_FILTER: 0x2801,
+      TEXTURE_MAG_FILTER: 0x2800,
+      TEXTURE_WRAP_S: 0x2802,
+      TEXTURE_WRAP_T: 0x2803,
+      LINEAR: 0x2601,
+      CLAMP_TO_EDGE: 0x812f,
+      R8: 0x8229,
+      RED: 0x1903,
+      RGBA: 0x1908,
+      RGBA8: 0x8058,
+      RGBA16F: 0x881a,
+      HALF_FLOAT: 0x140b,
+      UNSIGNED_BYTE: 0x1401,
+      FRAMEBUFFER: 0x8d40,
+      COLOR_ATTACHMENT0: 0x8ce0,
+      FRAMEBUFFER_COMPLETE: 0x8cd5,
+      COLOR_BUFFER_BIT: 0x4000,
+      TRIANGLES: 0x0004,
+      setLost(v) { lost = v; },
+      isContextLost() { return lost; },
+      getExtension() { return null; },
+      createShader() { return { kind: "shader", id: nextId++ }; },
+      shaderSource() {},
+      compileShader() {},
+      getShaderParameter() { return true; },
+      getShaderInfoLog() { return ""; },
+      deleteShader(s) { deleted.shaders.push(s); },
+      createProgram() { return { kind: "program", id: nextId++ }; },
+      attachShader() {},
+      linkProgram() {},
+      detachShader() {},
+      getProgramParameter() { return true; },
+      getProgramInfoLog() { return ""; },
+      getUniformLocation(_p, name) { return { name }; },
+      deleteProgram(p) { deleted.programs.push(p); },
+      createVertexArray() { return { kind: "vao", id: nextId++ }; },
+      bindVertexArray() {},
+      deleteVertexArray(v) { deleted.vaos.push(v); },
+      createBuffer() { return { kind: "buffer", id: nextId++ }; },
+      bindBuffer() {},
+      bufferData() {},
+      enableVertexAttribArray() {},
+      vertexAttribPointer() {},
+      deleteBuffer(b) { deleted.buffers.push(b); },
+      createTexture() { return { kind: "texture", id: nextId++ }; },
+      activeTexture() {},
+      bindTexture() {},
+      texParameteri() {},
+      texImage2D() {},
+      texSubImage2D() {},
+      deleteTexture(t) { deleted.textures.push(t); },
+      createFramebuffer() { return { kind: "fbo", id: nextId++ }; },
+      bindFramebuffer() {},
+      framebufferTexture2D() {},
+      checkFramebufferStatus() { return 0x8cd5; },
+      deleteFramebuffer(f) { deleted.framebuffers.push(f); },
+      useProgram() {},
+      viewport() {},
+      clearColor() {},
+      clear() {},
+      uniform1i() {},
+      uniform1f() {},
+      uniform2f() {},
+      uniform4f() {},
+      drawArrays() {},
+    };
+    return { gl, deleted };
+  }
+
+  const origDpr = globalThis.devicePixelRatio;
+  globalThis.devicePixelRatio = 1;
+  try {
+    const { gl, deleted } = createMockWebGL2(false);
+    const canvas = {
+      width: 640,
+      height: 360,
+      clientWidth: 640,
+      clientHeight: 360,
+      getContext(kind) { return kind === "webgl2" ? gl : null; },
+    };
+    const renderer = new MilkdropRenderer(canvas);
+    const fakeAudio = { hasTexture: false, pixels: new Uint8Array(1024) };
+    const fakeSignal = testBeat(0, 0.016, 124);
+    renderer.draw(1 / 60, 640, fakeAudio, fakeSignal, {
+      deckA: "warp-tunnel",
+      deckB: "kaleido-bloom",
+      crossfade: 0.5,
+      autoCrossfade: false,
+      bloom: true,
+      mirror: false,
+      kaleido: true,
+      brightness: 1,
+    });
+
+    assert.equal(renderer.isDisposed, false);
+    renderer.dispose();
+    assert.equal(renderer.isDisposed, true);
+    assert.equal(deleted.framebuffers.length, 2, "deletes both ping-pong FBOs");
+    assert.equal(deleted.textures.length, 3, "deletes ping, pong, and audio textures");
+    assert.equal(deleted.buffers.length, 1, "deletes fullscreen triangle VBO");
+    assert.equal(deleted.vaos.length, 1, "deletes fullscreen VAO");
+    assert.equal(deleted.programs.length, 2, "deletes warp and display WebGL programs");
+
+    // Second dispose() call is a safe no-op
+    renderer.dispose();
+    assert.equal(deleted.framebuffers.length, 2);
+    assert.equal(deleted.programs.length, 2);
+
+    // Context-lost dispose skips GL deletes without throwing
+    const lostEnv = createMockWebGL2(false);
+    const lostCanvas = {
+      width: 320,
+      height: 180,
+      clientWidth: 320,
+      clientHeight: 180,
+      getContext(kind) { return kind === "webgl2" ? lostEnv.gl : null; },
+    };
+    const lostRenderer = new MilkdropRenderer(lostCanvas);
+    lostEnv.gl.setLost(true);
+    lostRenderer.dispose();
+    assert.equal(lostRenderer.isDisposed, true);
+    assert.equal(lostEnv.deleted.framebuffers.length, 0);
+    assert.equal(lostEnv.deleted.programs.length, 0);
+  } finally {
+    globalThis.devicePixelRatio = origDpr;
+  }
 });
 
 test("ClipRecorder cleans stream tracks on constructor error and isolates overlapping sessions", () => {

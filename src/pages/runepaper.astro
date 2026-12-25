@@ -2,22 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import BaseLayout from "../layouts/BaseLayout.astro";
 import community from "../lib/runepaper/community.json";
-import { initialShader, pipeCameras, pipeJoints, pipeThemes, recipes, styles } from "../lib/runepaper/options";
+import { initialShader, milkdropPresets, pipeCameras, pipeJoints, pipeThemes, recipes, styles } from "../lib/runepaper/options";
 
 const base = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 const repo = "https://github.com/bigFin/runepaper";
 const initial = community.find(({ id }) => id === initialShader)!;
 ---
 
-<BaseLayout title="RunePaper Studio | smallSolutions" description="Explore 16 original RunePaper GLSL shaders or 3D Pipes in WebGL2, feed them a beat, record WebM clips, or write your own GLSL in the browser.">
+<BaseLayout title="RunePaper Studio | smallSolutions" description="Explore 16 original RunePaper GLSL shaders, 3D Pipes, or a MilkDrop-style WebGL2 feedback visualizer, tap-sync the beat, record WebM clips, or write your own GLSL in the browser.">
   <article class="rp" data-runepaper>
     <header class="rp-intro">
       <div>
         <h1>RunePaper Studio</h1>
-        <p>A live WebGL2 workbench for 16 original shaders and procedural 3D Pipes. Feed them a beat, share preset links, or record a clip.</p>
+        <p>A live WebGL2 workbench for 16 original shaders, procedural 3D Pipes, and a MilkDrop feedback visualizer. Tap-sync a beat, share preset links, or record a clip.</p>
         <div class="rp-engines" role="group" aria-label="Render engine">
           <button type="button" data-rp-engine="glsl" aria-pressed="true">GLSL Shaders <span>16</span></button>
           <button type="button" data-rp-engine="pipes" aria-pressed="false">3D Pipes <span>WebGL2</span></button>
+          <button type="button" data-rp-engine="milkdrop" aria-pressed="false">MilkDrop <span>WebGL2</span></button>
         </div>
       </div>
       <figure class="rp-insignia">
@@ -34,12 +35,13 @@ const initial = community.find(({ id }) => id === initialShader)!;
             <button class="rp-tool" type="button" data-rp-theater aria-pressed="false" title="Full-screen theater mode (F)" disabled>Theater <kbd>F</kbd></button>
             <button class="rp-tool" type="button" data-rp-copy-link title="Copy shareable preset URL">Copy link</button>
             <button class="rp-tool rp-rec" type="button" data-rp-record aria-pressed="false" title="Record an 8-second WebM clip" disabled>Record 8s clip</button>
-            <button class="rp-test" type="button" data-rp-test aria-pressed="false" disabled>TestBeat <span>124 BPM</span></button>
+            <button class="rp-test" type="button" data-rp-test aria-pressed="false" disabled>TestBeat <span data-rp-bpm>124 BPM</span></button>
           </div>
         </div>
         <div class="rp-aperture" data-rp-aperture>
           <canvas width="768" height="480" data-rp-stage role="img" aria-label="Live shader preview. Drag in the preview to pass mouse coordinates to the shader."></canvas>
           <canvas width="768" height="480" data-rp-pipes hidden role="img" aria-label="Live 3D Pipes WebGL2 preview. Drag in the preview to orbit the camera."></canvas>
+          <canvas width="768" height="480" data-rp-milkdrop hidden role="img" aria-label="Live MilkDrop WebGL2 feedback visualizer preview. Drag in the preview to bend the feedback warp."></canvas>
           <canvas width="176" height="176" class="rp-watermark" data-rp-watermark hidden aria-hidden="true"></canvas>
           <button type="button" class="rp-theater-exit" data-rp-theater-exit hidden>Exit theater <kbd>Esc</kbd></button>
           <p data-rp-fallback>Starting WebGL2…</p>
@@ -106,6 +108,32 @@ const initial = community.find(({ id }) => id === initialShader)!;
           <p class="rp-pipes-note">Drag the preview to orbit. Look for the Utah Teapot Easter Egg in Mixed or Utah Teapot joint mode.</p>
         </div>
 
+        <div class="rp-engine-panel" data-rp-milkdrop-panel hidden>
+          <div class="rp-mix">
+            <label for="rp-milkdrop-a">Deck A preset
+              <select id="rp-milkdrop-a" data-rp-milkdrop-a>
+                {milkdropPresets.map(([id, label]) => <option value={id} selected={id === "warp-tunnel"}>{label}</option>)}
+              </select>
+            </label>
+            <label for="rp-milkdrop-b">Deck B preset
+              <select id="rp-milkdrop-b" data-rp-milkdrop-b>
+                {milkdropPresets.map(([id, label]) => <option value={id} selected={id === "kaleido-bloom"}>{label}</option>)}
+              </select>
+            </label>
+            <label class="rp-range" for="rp-milkdrop-mix"><span>Crossfade A ↔ B <output for="rp-milkdrop-mix" data-rp-milkdrop-mix-value>0% · Deck A</output></span>
+              <input id="rp-milkdrop-mix" data-rp-milkdrop-mix type="range" min="0" max="100" value="0" />
+            </label>
+          </div>
+          <div class="rp-milkdrop-toggles">
+            <label><input type="checkbox" data-rp-milkdrop-auto /> Auto beat-crossfade</label>
+            <label><input type="checkbox" data-rp-milkdrop-bloom checked /> Bloom</label>
+            <label><input type="checkbox" data-rp-milkdrop-mirror /> Mirror</label>
+            <label><input type="checkbox" data-rp-milkdrop-kaleido /> Kaleidoscope</label>
+            <button type="button" data-rp-milkdrop-reset>Clear trails</button>
+          </div>
+          <p class="rp-pipes-note">Drag the preview to bend the feedback warp. Blend Deck A &amp; B manually or enable Auto beat-crossfade.</p>
+        </div>
+
         <label class="rp-range" for="rp-brightness"><span>Brightness <output for="rp-brightness" data-rp-brightness-value>100%</output></span>
           <input id="rp-brightness" data-rp-brightness type="range" min="0" max="100" value="100" />
         </label>
@@ -122,6 +150,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
       <legend>Audio input</legend>
       <div class="rp-transport-row">
         <div class="rp-actions">
+          <button type="button" data-rp-tap title="Tap along to sync TestBeat BPM and downbeat phase (B)">Tap BPM <kbd>B</kbd></button>
           <button type="button" data-rp-file-button>Open audio file</button>
           <input type="file" data-rp-file accept=".wav,.mp3,.ogg,audio/wav,audio/mpeg,audio/ogg" hidden />
           <button type="button" data-rp-play hidden>Play audio</button>
@@ -133,7 +162,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
         </div>
       </div>
       <p class="rp-audio-status" data-rp-audio-status role="status">No audio source</p>
-      <p class="rp-help">TestBeat is silent. Open or drop a WAV, MP3 or OGG to play it locally. Microphone input isn’t played back or sent anywhere. Strobe and Impact flash can cause flashes.</p>
+      <p class="rp-help">TestBeat is silent—click Tap BPM or press B to lock it to any room tempo. Open or drop a WAV, MP3 or OGG to play it locally. Microphone input isn’t played back or sent anywhere. Strobe and Impact flash can cause flashes.</p>
     </fieldset>
 
     <details class="rp-editor" data-rp-editor>
@@ -204,9 +233,10 @@ const initial = community.find(({ id }) => id === initialShader)!;
   .rp-led { display: inline-block; width: .47rem; height: .47rem; flex: none; border-radius: 50%; background: var(--muted); }
   .rp[data-state="live"] .rp-led { background: var(--signal); box-shadow: 0 0 9px color-mix(in srgb, var(--signal) 55%, transparent); }
   .rp-aperture { position: relative; aspect-ratio: 16 / 9; isolation: isolate; overflow: hidden; border-block: 1px solid var(--border-strong); background: #0a1313; color: #d5e5d7; }
-  [data-rp-stage], [data-rp-pipes] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  [data-rp-stage], [data-rp-pipes], [data-rp-milkdrop] { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
   [data-rp-pipes] { cursor: grab; }
   [data-rp-pipes]:active { cursor: grabbing; }
+  [data-rp-milkdrop] { cursor: crosshair; }
   [data-rp-fallback], .rp-drop-cue { position: absolute; inset: 0; place-content: center; text-align: center; padding: 1rem; margin: 0; pointer-events: none; }
   [data-rp-fallback]:not([hidden]) { display: grid; background: #0a1313; }
   .rp-drop-cue { display: none; background: #0a1313d9; font-weight: 600; outline: 1px dashed #b8d7bf; outline-offset: -.65rem; }
@@ -214,7 +244,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
   .rp-watermark { position: absolute; width: clamp(3rem, 14%, 5rem); height: auto; right: .4rem; bottom: .35rem; opacity: .72; pointer-events: none; filter: drop-shadow(0 1px 2px #000); z-index: 3; }
   .rp-theater-exit { position: fixed; top: .9rem; right: .9rem; z-index: 10001; display: inline-flex; align-items: center; gap: .4rem; border: 1px solid rgba(216, 218, 184, 0.35); border-radius: 999px; background: rgba(10, 19, 19, 0.68); color: #e8ecd9; padding: .35rem .8rem; font-size: .82rem; backdrop-filter: blur(8px); opacity: .48; transition: opacity 160ms ease, border-color 160ms ease; }
   .rp-theater-exit:hover, .rp-theater-exit:focus-visible { opacity: 1; border-color: var(--accent); }
-  .rp-theater-exit kbd, .rp-tool kbd { font: .68rem var(--font-code); padding: .05rem .3rem; border: 1px solid currentColor; border-radius: 2px; opacity: .75; }
+  .rp-theater-exit kbd, .rp-tool kbd, [data-rp-tap] kbd { font: .68rem var(--font-code); padding: .05rem .3rem; border: 1px solid currentColor; border-radius: 2px; opacity: .75; }
   .rp[data-theater="true"] .rp-scope { position: fixed; inset: 0; z-index: 9999; border: 0; border-radius: 0; background: #05080b; display: grid; grid-template-rows: 1fr; }
   .rp[data-theater="true"] .rp-cap, .rp[data-theater="true"] .rp-readout { display: none; }
   .rp[data-theater="true"] .rp-aperture { aspect-ratio: auto; width: 100%; height: 100%; border: 0; }
@@ -234,6 +264,7 @@ const initial = community.find(({ id }) => id === initialShader)!;
   .rp button { padding: .22rem .6rem; cursor: pointer; font-size: .85rem; }
   .rp button.rp-tool { min-height: 2rem; font-size: .79rem; padding: .18rem .52rem; }
   .rp button.rp-rec[aria-pressed="true"] { border-color: #e05a5a; color: #ffd4d4; box-shadow: inset 0 -2px #e05a5a; }
+  .rp button[data-rp-tap][data-tapped="true"] { border-color: var(--signal); background: color-mix(in srgb, var(--signal) 22%, var(--surface-raised)); }
   .rp button:disabled { cursor: default; opacity: .58; }
   .rp button:hover:not(:disabled) { border-color: var(--accent); }
   .rp button[aria-pressed="true"] { border-color: var(--signal); box-shadow: inset 0 -2px var(--signal); }
@@ -241,8 +272,8 @@ const initial = community.find(({ id }) => id === initialShader)!;
   .rp-range output { color: var(--muted); font: .76rem/1.8 var(--font-code); }
   .rp input:is([type="range"], [type="checkbox"]) { accent-color: var(--accent); }
   .rp-range input { display: block; width: 100%; margin: 0; min-height: 1.4rem; }
-  .rp-view-options, .rp-pipes-toggles { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .6rem; }
-  .rp-view-options label, .rp-pipes-toggles label { display: inline-flex; align-items: center; min-height: 2.2rem; gap: .28rem; cursor: pointer; }
+  .rp-view-options, .rp-pipes-toggles, .rp-milkdrop-toggles { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .6rem; }
+  .rp-view-options label, .rp-pipes-toggles label, .rp-milkdrop-toggles label { display: inline-flex; align-items: center; min-height: 2.2rem; gap: .28rem; cursor: pointer; }
   .rp-transport { margin-top: 1rem; }
   .rp-transport-row, .rp-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
   .rp-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
